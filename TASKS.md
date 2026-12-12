@@ -16,6 +16,7 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] End-to-end worker run on the test profile: Hades and Celeste set Played, nonexistent title failed. Fixed the browser closing before the queue loop ran.
 - [2026-12-12] Worker startup requeues jobs left `running` after a crash (22 pytest total).
 - [2026-12-12] Browser module `backend/backloggd.py` sets Played; worker entry point `python -m backend.worker` wires IGDB + browser (21 pytest total). Live set verified on GTA VI.
 - [2026-12-12] IGDB lookup `backend/igdb.py` with mocked-HTTP tests (16 pytest total).

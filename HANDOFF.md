@@ -6,7 +6,7 @@
 - IGDB lookup `backend/igdb.py`: `IGDBClient.find_game(title)` (Twitch token cached, exact then fuzzy match; expands GTA and Roman numerals) returns `GameMatch` with `backloggd_url`.
 - Browser: `backend/backloggd.py` (`BackloggdBrowser.set_played(url)`), verified live on GTA VI (returns `Played`).
 - Worker startup requeues jobs left `running` by a crash (`queue.requeue_running`).
-- Worker: `python -m backend.worker` reads `.env`, resolves each job through IGDB, then sets Played. Worker loop: `backend/worker.py` (`process_next`, `run_worker`). Claims the oldest pending job, runs an injected async handler, marks `done` or `failed`, waits 1.5 s between games.
+- Worker: `python -m backend.worker` (verified end to end on the test profile: Hades and Celeste set Played, an unmatched title marked failed) reads `.env`, resolves each job through IGDB, then sets Played. Worker loop: `backend/worker.py` (`process_next`, `run_worker`). Claims the oldest pending job, runs an injected async handler, marks `done` or `failed`, waits 1.5 s between games.
 - Tests: `tests/conftest.py` (shared temp-DB client fixture), `tests/test_api_status.py`, `tests/test_api_jobs.py`, `tests/test_worker.py`.
 
 ## Current State
@@ -14,9 +14,7 @@
 - IGDB client verified live for Hades, GTA VI, Celeste (credentials in `.env`).
 - Only Played is implemented. Playing/Backlog/Wishlist use a different menu.
 - No Steam URL resolution and no frontend.
-- The worker has not yet run end-to-end on a queued job.
 
 ## Next Step
-- Run `python -m backend.worker` against a few real titles (enqueue via `POST /api/jobs`) and watch the queue drain.
 - Add statuses beyond Played (Playing/Backlog/Wishlist use a different menu).
-- Files: `backend/backloggd.py`, `backend/worker.py`.
+- Files: `backend/backloggd.py`.

@@ -70,13 +70,21 @@ class BackloggdBrowser:
             button = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=SUPPORTED_STATUS).first
             await button.click()
             await asyncio.sleep(1)
+            # Already-played games open the "Set your played status" modal; unplayed games
+            # may be set directly with no modal. Pick the option only if the modal shows.
             option = page.locator(
                 f'#quick-play-type-modal .play-type-option[title="{SUPPORTED_STATUS}"]'
             ).first
-            await option.click()
+            try:
+                await option.click(timeout=3_000)
+            except PlaywrightError:
+                log.debug("no played-status modal; status set directly")
             await asyncio.sleep(2)
             await page.wait_for_load_state("domcontentloaded")
-            return await _active_state(page)
+            active = await _active_state(page)
+            if active != SUPPORTED_STATUS:
+                raise BackloggdSessionError(f"expected {SUPPORTED_STATUS!r} after click, page shows {active!r}")
+            return active
         finally:
             await page.close()
 
