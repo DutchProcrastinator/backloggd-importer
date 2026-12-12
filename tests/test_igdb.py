@@ -30,6 +30,13 @@ def test_pick_match_falls_back_to_close_fuzzy_match() -> None:
     assert match is not None and match.slug == "celeste"
 
 
+def test_pick_match_expands_gta_and_roman_numerals() -> None:
+    results = [{"name": "Grand Theft Auto VI", "slug": "grand-theft-auto-vi"}]
+    for title in ["GTA VI", "GTA 6", "Grand Theft Auto 6"]:
+        match = igdb.pick_match(title, results)
+        assert match is not None and match.slug == "grand-theft-auto-vi", title
+
+
 def test_pick_match_rejects_unrelated_results() -> None:
     assert igdb.pick_match("Hades", [{"name": "Tetris", "slug": "tetris"}]) is None
 

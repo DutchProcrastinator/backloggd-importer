@@ -22,3 +22,4 @@
 - [2026-12-12] Worker takes an injected async handler — keeps the queue loop testable without Playwright or Backloggd; the real browser handler is wired in later.
 - [2026-12-12] Queue status is a plain text column with `running` added as an intermediate state — claim-then-process makes the single worker's progress visible; no error column yet, failures are logged.
 - [2026-12-12] IGDB lookup is title → IGDB game → slug → Backloggd URL, with exact then fuzzy name match (difflib, stdlib) — keeps rapidfuzz deferred; fuzzy threshold 0.85.
+- [2026-12-12] Title matching expands the alias GTA to Grand Theft Auto and maps Roman numerals to digits on both sides — IGDB names games with full words ("Grand Theft Auto VI"), so short forms otherwise fail the fuzzy threshold.

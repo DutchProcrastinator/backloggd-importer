@@ -27,8 +27,19 @@ class GameMatch:
         return BACKLOGGD_GAME_URL.format(slug=self.slug)
 
 
+ROMAN_NUMERALS = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+ALIASES = {"gta": "grand theft auto"}
+
+
 def _normalize(text: str) -> str:
-    return " ".join(text.lower().split())
+    """Lowercase, expand common aliases (GTA) and map Roman numerals to digits."""
+    words: list[str] = []
+    for word in text.lower().replace(":", " ").split():
+        if word in ALIASES:
+            words.extend(ALIASES[word].split())
+        else:
+            words.append(ROMAN_NUMERALS.get(word, word))
+    return " ".join(words)
 
 
 def pick_match(title: str, results: list[dict[str, str]]) -> GameMatch | None:
