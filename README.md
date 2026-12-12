@@ -16,10 +16,12 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 - Frontend: React, Vite, TypeScript, Tailwind CSS
 
 ## Setup
-Not yet available. Planned:
-1. Create `.env` with `STEAM_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`.
-2. Install backend dependencies and Playwright browsers.
-3. Run the backend on 127.0.0.1 only.
+Backend only; no frontend yet.
+1. Copy `.env.example` to `.env` and fill in `STEAM_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` (the file explains where to get each key).
+2. Install backend dependencies (`backend/requirements.txt`) and Playwright Chromium.
+3. Log in to Backloggd once with `python scripts/spike_backloggd.py login` to save `storage_state.json`.
+4. Run the API on 127.0.0.1 with `python -m backend.app` and the worker with `python -m backend.worker`.
+Currently only the Played status is set on Backloggd.
 
 ## Project docs
 - `AGENTS.md` — rules for AI agents working in this repo
