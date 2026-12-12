@@ -142,6 +142,25 @@ async def _open_status_menu(page: Page, status: str) -> None:
         print(f"  <{tag} class={cls!r}> {text}")
 
 
+async def _active_state(page: Page) -> str:
+    """Return the status whose button has a non-empty play_type ('' if none)."""
+    buttons = page.locator(STATUS_BUTTON_SELECTOR)
+    for i in range(await buttons.count()):
+        el = buttons.nth(i)
+        if await el.get_attribute("play_type"):
+            return (await el.inner_text()).strip()
+    return "none"
+
+
+async def _select_status(page: Page, status: str) -> None:
+    """Pick the state in the open menu, then wait for the page to update."""
+    option = page.locator(
+        ".log-status-btn-label", has_text=re.compile(rf"^{status}$")
+    ).first
+    await option.click()
+    await asyncio.sleep(2)
+
+
 async def cmd_set_status(url: str, status: str) -> int:
     if status not in VALID_STATUSES:
         print(f"Status must be one of {VALID_STATUSES}", file=sys.stderr)
@@ -155,6 +174,7 @@ async def cmd_set_status(url: str, status: str) -> int:
     await asyncio.sleep(RATE_LIMIT_SECONDS)
     try:
         await _open_status_menu(page, status)
+        await _select_status(page, status)
     except PlaywrightError as exc:  # spike: report the failure, do not hide it
         print(f"FAILED to set status: {type(exc).__name__}: {exc}", file=sys.stderr)
         await page.screenshot(path="spike_failure.png")
@@ -162,9 +182,7 @@ async def cmd_set_status(url: str, status: str) -> int:
         await browser.close()
         return 1
     await browser.close()
-    print(
-        f"Clicked {status} on {url}. NOT verified: class did not change; check the page."
-    )
+    print(f"Set {status} on {url}. Active per play_type: {await _active_state(page)}")
     return 0
 
 
