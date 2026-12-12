@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-None set. Steam import awaits a first run against the user's own profile.
+None set. Steam import awaits a first sync to Backloggd.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -12,7 +12,7 @@ None set. Steam import awaits a first run against the user's own profile.
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Steam library and wishlist fetch is tested against mocked replies only, not a real profile.
+- Queued jobs cannot be cancelled from the UI.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
