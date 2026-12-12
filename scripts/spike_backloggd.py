@@ -85,21 +85,25 @@ async def cmd_dump(url: str) -> int:
 
 
 async def _dismiss_consent(page: Page) -> None:
-    """Click the consent overlay's reject (or accept) button if it is showing."""
+    """Dismiss the Google overlay and Backloggd's analytics banner if they are showing."""
     button = page.locator(f"{CONSENT_BUTTON_SELECTOR}:visible").first
-    if await button.count() == 0:
-        return
-    await button.click()
-    await page.locator(".fc-dialog-overlay").first.wait_for(
-        state="hidden", timeout=10_000
-    )
+    if await button.count() > 0:
+        await button.click()
+        await page.locator(".fc-dialog-overlay").first.wait_for(
+            state="hidden", timeout=10_000
+        )
+    disagree = page.get_by_role("button", name="Disagree", exact=True)
+    if await disagree.count() > 0 and await disagree.first.is_visible():
+        await disagree.first.click()
 
 
 async def _set_status(page: Page, status: str) -> None:
     await _dismiss_consent(page)
-    buttons = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status)
-    await buttons.first.click()
-    await page.wait_for_load_state("networkidle", timeout=15_000)
+    button = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status).first
+    print(f"Class before click: {await button.get_attribute('class')!r}")
+    await button.click()
+    await asyncio.sleep(2)
+    print(f"Class after click:  {await button.get_attribute('class')!r}")
 
 
 async def cmd_set_status(url: str, status: str) -> int:
