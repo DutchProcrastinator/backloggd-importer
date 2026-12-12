@@ -17,5 +17,5 @@
 
 ## Next Step
 - Wire the worker to IGDB + Playwright: resolve title via `IGDBClient.find_game`, then set Played on `GameMatch.backloggd_url` using the spike logic in `scripts/spike_backloggd.py`.
-- Add a `.env` (STEAM_API_KEY, IGDB_CLIENT_ID, IGDB_CLIENT_SECRET) to test live IGDB.
+- Copy `.env.example` to `.env` and fill in the keys (instructions are in the file), then test live IGDB.
 - Files: `backend/worker.py`, `backend/igdb.py`, `scripts/spike_backloggd.py`.
