@@ -13,8 +13,8 @@
 - Fixed: a pasted web page in the titles box now yields its Steam links; games unknown to IGDB (mostly DLC) are left unticked.
 
 ## Current State
-- Uncommitted: list-name suggestions (cached by the worker; see Completed).
-- Ruff, 96 pytest and `npm run build` passed.
+- Uncommitted: ping ms in service dots; Early Access no longer holds games; DLC off by default (Settings).
+- Ruff, 97 pytest and `npm run build` passed.
 - Live checks done: Steam library/wishlist fetch and queue, Steam-imported games synced to Backlog, paste import verified on a real bundle (9620), played-game skip verified live.
 - lestrades.com serves a bot check, so it is never fetched directly.
 - Restart a running backend and worker to pick up changes (the database migrates itself).

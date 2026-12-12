@@ -193,8 +193,8 @@ def approve(conn: sqlite3.Connection, job_id: int) -> bool:
 # 0 switches a warning off. The Backloggd rating costs a page load per game, so it is opt-in.
 DEFAULT_SETTINGS: dict[str, float] = {
     "max_steam_score": 4,  # Mostly Negative or worse
-    "warn_early_access": 1,
     "min_backloggd_rating": 0,
+    "import_dlc": 0,  # off: Steam DLC is left out of imports unless switched on
 }
 
 

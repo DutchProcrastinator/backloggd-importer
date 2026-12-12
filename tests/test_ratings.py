@@ -88,26 +88,27 @@ def test_low_rated_games_are_held_until_approved(
     assert client.post(f"/api/jobs/{job['id']}/approve").status_code == 409
 
 
-def test_early_access_is_warned_about_unless_switched_off(
-    client: TestClient, db_path: Path
-) -> None:
+def test_early_access_alone_is_not_held(client: TestClient, db_path: Path) -> None:
     async def early(app_ids: list[int]) -> dict[int, StoreItem]:
-        return {7: StoreItem("Game", early_access=True)}
+        return {7: StoreItem("Game", early_access=True, review_score=5, review_label="Mixed")}
 
-    async def check(browser: FakeBrowser) -> str | None:
-        conn = queue.connect(db_path)
-        run = worker.make_rating_check(conn, FakeIGDB(), browser, early)  # type: ignore[arg-type]
-        warning = await run("game", "Game", "Backlog", False)
-        conn.close()
-        return warning
-
-    assert asyncio.run(check(FakeBrowser())) == "Check before adding: in Early Access"
-    assert asyncio.run(check(FakeBrowser(active=("Backlog",)))) is None
     conn = queue.connect(db_path)
-    queue.save_settings(conn, {"warn_early_access": 0})
+    run = worker.make_rating_check(conn, FakeIGDB(), FakeBrowser(), early)  # type: ignore[arg-type]
+    # Mixed reviews are above the default threshold, and Early Access no longer holds.
+    assert asyncio.run(run("game", "Game", "Backlog", False)) is None
     conn.close()
-    # With nothing to warn about and no rating check, Backloggd is not even loaded.
-    assert asyncio.run(check(None)) is None  # type: ignore[arg-type]
+
+
+def test_dlc_is_left_out_of_steam_imports_unless_enabled(client: TestClient) -> None:
+    body = {"games": [{"appid": 9, "name": "Some DLC", "dlc": True}], "status": "Backlog",
+            "batch": "dlc"}
+    assert client.post("/api/steam/import", json=body).json() == {"added": 0, "skipped": 0}
+    assert client.put("/api/settings", json={**DEFAULTS, "import_dlc": 1}).status_code == 200
+    body["batch"] = "dlc2"
+    assert client.post("/api/steam/import", json=body).json() == {"added": 1, "skipped": 0}
+
+
+DEFAULTS = {"max_steam_score": 4, "min_backloggd_rating": 0, "import_dlc": 0}
 
 
 def test_game_already_there_counts_as_done_but_not_as_new(
@@ -125,9 +126,7 @@ def test_game_already_there_counts_as_done_but_not_as_new(
 
 
 def test_settings_default_and_can_be_changed(client: TestClient) -> None:
-    assert client.get("/api/settings").json() == {
-        "max_steam_score": 4, "warn_early_access": 1, "min_backloggd_rating": 0,
-    }
-    changed = {"max_steam_score": 3, "warn_early_access": 0, "min_backloggd_rating": 3.5}
+    assert client.get("/api/settings").json() == DEFAULTS
+    changed = {"max_steam_score": 3, "min_backloggd_rating": 3.5, "import_dlc": 1}
     assert client.put("/api/settings", json=changed).json() == changed
     assert client.put("/api/settings", json={**changed, "min_backloggd_rating": 9}).status_code == 422

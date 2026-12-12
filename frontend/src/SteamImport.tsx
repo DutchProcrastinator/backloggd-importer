@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   banApp,
+  getSettings,
   importSteam,
   PLAY_STATUSES,
   previewSteam,
@@ -44,6 +45,12 @@ export function SteamImport({ kind, page, onPageRead, onChanged }: Props) {
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // Steam DLC is left unticked and out of the import unless the setting turns it on.
+  const [dlcOn, setDlcOn] = useState(false);
+
+  useEffect(() => {
+    void getSettings().then((s) => setDlcOn(s.import_dlc > 0)).catch(() => setDlcOn(false));
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -62,9 +69,10 @@ export function SteamImport({ kind, page, onPageRead, onChanged }: Props) {
       const { games: found, packages, banned } = await readSteamLinks(text);
       setGames(found);
       // IGDB rarely knows DLC, so unlinked entries start unticked. With none linked at all,
-      // the lookup itself failed and everything but known DLC stays ticked.
-      const linked = found.filter((g) => g.known);
-      const ticked = linked.length ? linked : found.filter((g) => !g.dlc);
+      // the lookup itself failed and everything else stays ticked. DLC only when enabled.
+      const wanted = (g: SteamGame) => dlcOn || !g.dlc;
+      const linked = found.filter((g) => g.known && wanted(g));
+      const ticked = linked.length ? linked : found.filter(wanted);
       setSelected(new Set(ticked.map((g) => g.appid)));
       const unknown = found.length - ticked.length;
       setMessage(
@@ -127,8 +135,16 @@ export function SteamImport({ kind, page, onPageRead, onChanged }: Props) {
         skipsPlayed,
         crypto.randomUUID(),
       );
+      const held = chosen.filter((g) => g.low_review).length;
       setGames([]);
-      setMessage(`Queued ${added} games` + (skipped ? `, ${skipped} were already queued.` : "."));
+      setMessage(
+        `Queued ${added} games` +
+          (skipped ? `, ${skipped} were already queued` : "") +
+          "." +
+          (held
+            ? ` ${held} with low Steam reviews may wait under Needs attention for your approval.`
+            : ""),
+      );
       onChanged();
     });
   }

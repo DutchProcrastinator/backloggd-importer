@@ -39,7 +39,7 @@ export interface SteamGame {
   dlc: boolean;
   /** Steam's review label, if it is at or below the warning threshold. */
   low_review: string | null;
-  /** Set only while Early Access warnings are on. */
+  /** Shown as information only; Early Access never holds a game. */
   early_access: boolean;
 }
 
@@ -53,8 +53,9 @@ export interface Summary {
 
 export interface Settings {
   max_steam_score: number;
-  warn_early_access: number;
   min_backloggd_rating: number;
+  /** 1 to include Steam DLC in imports; off leaves it unticked and out. */
+  import_dlc: number;
 }
 
 export interface BannedApp {
@@ -99,7 +100,7 @@ export const importSteam = (
   batch: string,
 ): Promise<{ added: number; skipped: number }> =>
   post("/api/steam/import", {
-    games: games.map(({ appid, name }) => ({ appid, name })),
+    games: games.map(({ appid, name, dlc }) => ({ appid, name, dlc })),
     status: status || null,
     list_name: listName || null,
     only_new: onlyNew,
@@ -167,5 +168,5 @@ export const saveSettings = (settings: Settings): Promise<Settings> =>
     body: JSON.stringify(settings),
   });
 
-export const checkService = (service: string): Promise<{ online: boolean }> =>
-  request<{ online: boolean }>(`/api/health/${service}`);
+export const checkService = (service: string): Promise<{ online: boolean; ms: number | null }> =>
+  request<{ online: boolean; ms: number | null }>(`/api/health/${service}`);

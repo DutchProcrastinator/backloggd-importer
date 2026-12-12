@@ -17,15 +17,19 @@ const DOT: Record<State, string> = {
 
 function Service({ id, label }: { id: string; label: string }) {
   const [state, setState] = useState<State>("connecting");
+  const [ms, setMs] = useState<number | null>(null);
 
   useEffect(() => {
     async function check() {
       // A service that is up stays green while it is rechecked.
       setState((now) => (now === "online" ? now : "connecting"));
       try {
-        setState((await checkService(id)).online ? "online" : "offline");
+        const result = await checkService(id);
+        setState(result.online ? "online" : "offline");
+        setMs(result.online ? result.ms : null);
       } catch {
         setState("offline");
+        setMs(null);
       }
     }
     void check();
@@ -37,6 +41,7 @@ function Service({ id, label }: { id: string; label: string }) {
     <li className="flex items-center gap-1.5" title={`${label}: ${state}`}>
       <span aria-hidden="true" className={`size-2.5 rounded-full ${DOT[state]}`} />
       {label}
+      {ms !== null && <span className="tabular-nums text-slate-400">{ms} ms</span>}
       <span className="sr-only">: {state}</span>
     </li>
   );

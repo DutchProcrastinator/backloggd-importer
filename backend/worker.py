@@ -148,7 +148,9 @@ async def run_worker(
             pass
 
 
-async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) -> Lookup:
+async def describe_unlinked(
+    igdb_client: IGDBClient, store: Store, app_id: int, *, allow_dlc: bool = False
+) -> Lookup:
     """For a Steam app IGDB has no link for: its Steam name, a DLC warning and suggestions.
 
     Nothing is matched automatically: the suggestions come from names alone.
@@ -158,7 +160,7 @@ async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) 
         return Lookup(None, reason="IGDB and the Steam store don't know this app")
     titles = [item.name]
     reason = "not linked on IGDB; pick a game or correct the title"
-    if item.is_dlc:
+    if item.is_dlc and not allow_dlc:
         parent = None
         if item.parent_appid:
             parent = (await store([item.parent_appid])).get(item.parent_appid)
@@ -172,9 +174,12 @@ async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) 
 def make_rating_check(
     conn: sqlite3.Connection, igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store
 ) -> Check:
-    """Warn about low-rated and Early Access games, before anything is changed."""
+    """Hold low-rated games, and warn about them, before anything is changed.
 
-    async def steam_warnings(slug: str, title: str, max_score: int, early: bool) -> list[str]:
+    Early Access is not a reason to hold a game; the import preview only shows it.
+    """
+
+    async def steam_warnings(slug: str, title: str, max_score: int) -> list[str]:
         try:
             app_id = steam_app_id(title)
             number = int(app_id) if app_id else await igdb_client.steam_id_for(slug)
@@ -186,18 +191,15 @@ def make_rating_check(
         label = low_review(item, max_score)
         if label:
             found.append(f"Steam reviews are {label}")
-        if early and item and item.early_access:
-            found.append("in Early Access")
         return found
 
     async def check(slug: str, title: str, play_status: str, only_new: bool) -> str | None:
         settings = queue.get_settings(conn)
         max_score = int(settings["max_steam_score"])
-        early = bool(settings["warn_early_access"])
         min_rating = settings["min_backloggd_rating"]
         warnings = []
-        if max_score or early:
-            warnings = await steam_warnings(slug, title, max_score, early)
+        if max_score:
+            warnings = await steam_warnings(slug, title, max_score)
         # Backloggd is only loaded if its rating counts, or there is a warning to confirm.
         if not warnings and not min_rating:
             return None
@@ -213,7 +215,10 @@ def make_rating_check(
 
 
 def make_import_handlers(
-    igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store | None = None
+    igdb_client: IGDBClient,
+    browser: BackloggdBrowser,
+    store: Store | None = None,
+    conn: sqlite3.Connection | None = None,
 ) -> tuple[Resolver, Syncer]:
     """Build the real steps: title -> IGDB match, and slug -> status and list on Backloggd."""
 
@@ -221,7 +226,8 @@ def make_import_handlers(
         found = await igdb_client.find_game(title)
         app_id = steam_app_id(title)
         if found.match is None and app_id is not None and store is not None:
-            return await describe_unlinked(igdb_client, store, int(app_id))
+            allow_dlc = bool(conn is not None and queue.get_settings(conn)["import_dlc"])
+            return await describe_unlinked(igdb_client, store, int(app_id), allow_dlc=allow_dlc)
         return found
 
     async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> Synced:
@@ -289,7 +295,7 @@ async def main_async(db_path: Path | None = None) -> None:
 
                 await run_worker(
                     conn,
-                    *make_import_handlers(igdb_client, browser, store),
+                    *make_import_handlers(igdb_client, browser, store, conn),
                     check=make_rating_check(conn, igdb_client, browser, store),
                     refresh_lists=make_list_refresh(conn, browser),
                 )

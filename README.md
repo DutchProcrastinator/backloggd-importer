@@ -31,7 +31,7 @@ The web UI has four tabs that share one queue: **Titles and URLs** for typing ga
 
 Games IGDB does not know are shown with their Steam store name and marked `DLC` or `not on IGDB`.
 
-**Warnings.** Before changing anything, the worker holds a game until you choose **Add anyway** if its Steam reviews are `Mostly Negative` or worse, or it is in Early Access. In the **Settings** tab you can change or switch off both, and also turn on a minimum Backloggd rating (off by default, because it loads one extra page per game). A game that already has the chosen status is not held.
+**Warnings.** Before changing anything, the worker holds a game until you choose **Add anyway** if its Steam reviews are `Mostly Negative` or worse. Early Access games are only marked in the import list, never held. In the **Settings** tab you can change the review threshold, turn on a minimum Backloggd rating (off by default, because it loads one extra page per game). Steam DLC is left out of imports unless you turn on **Import DLC** in Settings. A game that already has the chosen status is not held.
 
 The three dots at the top show whether Steam, IGDB and Backloggd answer: green is online, pulsing orange is connecting, red is unreachable. They do not check your Backloggd login.
 

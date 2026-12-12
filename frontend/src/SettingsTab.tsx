@@ -61,7 +61,7 @@ function ListNames() {
 /** When to hold a game back and ask before adding it. */
 export function SettingsTab() {
   const [score, setScore] = useState(4);
-  const [earlyAccess, setEarlyAccess] = useState(true);
+  const [importDlc, setImportDlc] = useState(false);
   const [useRating, setUseRating] = useState(false);
   const [rating, setRating] = useState("2");
   const [loaded, setLoaded] = useState(false);
@@ -71,7 +71,7 @@ export function SettingsTab() {
     void getSettings().then(
       (settings) => {
         setScore(settings.max_steam_score);
-        setEarlyAccess(settings.warn_early_access > 0);
+        setImportDlc(settings.import_dlc > 0);
         setUseRating(settings.min_backloggd_rating > 0);
         if (settings.min_backloggd_rating > 0) setRating(String(settings.min_backloggd_rating));
         setLoaded(true);
@@ -85,8 +85,8 @@ export function SettingsTab() {
     try {
       await saveSettings({
         max_steam_score: score,
-        warn_early_access: earlyAccess ? 1 : 0,
         min_backloggd_rating: useRating ? Number(rating) : 0,
+        import_dlc: importDlc ? 1 : 0,
       });
       setMessage("Saved.");
     } catch {
@@ -96,7 +96,9 @@ export function SettingsTab() {
 
   return (
     <form onSubmit={save} className="space-y-3">
-      <p>Games you are warned about wait under Needs attention until you choose “Add anyway”.</p>
+      <p>
+        Games with low Steam reviews wait under Needs attention until you choose “Add anyway”.
+      </p>
       <label className="flex flex-wrap items-center gap-2">
         Warn when Steam reviews are
         <select
@@ -114,16 +116,17 @@ export function SettingsTab() {
           ))}
         </select>
       </label>
+      <p>Early Access games are marked in the import list but never held back.</p>
       <label className="flex gap-2">
         <input
           type="checkbox"
-          checked={earlyAccess}
+          checked={importDlc}
           onChange={(e) => {
-            setEarlyAccess(e.target.checked);
+            setImportDlc(e.target.checked);
             setMessage("");
           }}
         />
-        Warn about Early Access games
+        Import DLC from Steam (off: DLC is left unticked and not imported)
       </label>
       <label className="flex gap-2">
         <input

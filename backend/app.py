@@ -56,6 +56,7 @@ class JobIn(Target):
 class SteamGameIn(BaseModel):
     appid: int = Field(gt=0)
     name: str | None = Field(default=None, max_length=300)
+    dlc: bool = False
 
 
 class SteamImportIn(Target):
@@ -72,8 +73,8 @@ class SettingsIn(BaseModel):
     """0 switches a warning off."""
 
     max_steam_score: int = Field(ge=0, le=9)
-    warn_early_access: int = Field(ge=0, le=1)
     min_backloggd_rating: float = Field(ge=0, le=5)
+    import_dlc: int = Field(ge=0, le=1)
 
 
 class LinksIn(BaseModel):
@@ -187,7 +188,7 @@ async def steam_preview(
                 "known": g.appid not in missing,
                 "dlc": bool(item and item.is_dlc),
                 "low_review": low_review(item, max_score),
-                "early_access": bool(settings["warn_early_access"] and item and item.early_access),
+                "early_access": bool(item and item.early_access),
             }
         )
     return {"games": listed, "banned": len(games) - len(shown)}
@@ -230,7 +231,7 @@ async def steam_links(
                 "known": i in names,
                 "dlc": bool(item and item.is_dlc),
                 "low_review": low_review(item, max_score),
-                "early_access": bool(settings["warn_early_access"] and item and item.early_access),
+                "early_access": bool(item and item.early_access),
             }
         )
     return {
@@ -247,7 +248,12 @@ def steam_import(
 ) -> dict[str, int]:
     """Queue the chosen Steam games, matched later by app ID."""
     hidden = {row["appid"] for row in queue.banned(conn)}
-    games = [(f"steam:{g.appid}", g.name) for g in body.games if g.appid not in hidden]
+    import_dlc = bool(queue.get_settings(conn)["import_dlc"])
+    games = [
+        (f"steam:{g.appid}", g.name)
+        for g in body.games
+        if g.appid not in hidden and (import_dlc or not g.dlc)
+    ]
     added = queue.enqueue_games(
         conn,
         games,
@@ -390,25 +396,27 @@ SERVICES = {
     "backloggd": "https://www.backloggd.com/",
 }
 HEALTH_TTL = 20.0
-_health: dict[str, tuple[float, bool]] = {}  # service -> (checked at, online)
+_health: dict[str, tuple[float, bool, int | None]] = {}  # service -> (checked at, online, ms)
 
 
 @app.get("/api/health/{service}")
 async def health(
     service: Literal["steam", "igdb", "backloggd"],
     http: Annotated[httpx.AsyncClient, Depends(get_http)],
-) -> dict[str, bool]:
-    """Whether a service answers. Cached briefly, so open tabs do not hammer it."""
+) -> dict[str, bool | int | None]:
+    """Whether a service answers, and how many ms the ping took. Cached briefly."""
     cached = _health.get(service)
     if cached and time.monotonic() - cached[0] < HEALTH_TTL:
-        return {"online": cached[1]}
+        return {"online": cached[1], "ms": cached[2]}
+    started = time.perf_counter()
     try:
         response = await http.get(SERVICES[service], timeout=8, follow_redirects=True)
         online = response.status_code < 500
     except httpx.HTTPError:
         online = False
-    _health[service] = (time.monotonic(), online)
-    return {"online": online}
+    ms = round((time.perf_counter() - started) * 1000) if online else None
+    _health[service] = (time.monotonic(), online, ms)
+    return {"online": online, "ms": ms}
 
 
 # Mounted last so the API routes take precedence. Present only after `npm run build`.
