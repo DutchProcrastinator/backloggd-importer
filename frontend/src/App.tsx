@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type ClipboardEvent, type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addJob,
   type Job,
@@ -9,6 +9,7 @@ import {
   resolveJob,
   retryJob,
 } from "./api";
+import { pastedPage } from "./pastedPage";
 import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
 
@@ -76,6 +77,15 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+  // A web page pasted into the titles box, handed to the Steam import.
+  const [page, setPage] = useState("");
+
+  function pasteTitles(event: ClipboardEvent) {
+    const found = pastedPage(event.clipboardData);
+    if (found === null) return;
+    event.preventDefault();
+    setPage(found);
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -142,6 +152,7 @@ export function App() {
           placeholder={"Celeste\nhttps://store.steampowered.com/app/1145360/"}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={pasteTitles}
         />
         <div className="flex flex-wrap gap-2">
           <select
@@ -177,7 +188,11 @@ export function App() {
         </div>
       </form>
 
-      <SteamImport onImported={() => void refresh()} />
+      <SteamImport
+        page={page}
+        onPageRead={() => setPage("")}
+        onImported={() => void refresh()}
+      />
 
       {[loadError, actionError].filter(Boolean).map((message) => (
         <p key={message} role="alert" className="text-red-700 dark:text-red-400">

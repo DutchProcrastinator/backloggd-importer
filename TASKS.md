@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-None set. Page import awaits a first paste of a real lestrades bundle. Next candidate: cancel/clear queued jobs.
+None set. Page import is verified on a real lestrades bundle. Next candidate: cancel/clear queued jobs.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -16,6 +16,7 @@ None set. Page import awaits a first paste of a real lestrades bundle. Next cand
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Fixed: a web page pasted into the titles box counted every line as a game.
 - [2026-12-12] Import from a pasted or saved web page, with an option to skip played games (76 pytest total).
 - [2026-12-12] Verified Steam import end to end: three library games set to Backlog on Backloggd.
 - [2026-12-12] Steam library and wishlist import with preview and selection in the web UI (71 pytest total).

@@ -26,7 +26,7 @@ Paste titles into the web page, pick a status and add them; failed jobs show the
 
 **Import Steam games** reads games from three sources. Nothing is queued until you press Queue.
 
-- **Web page** (for example a lestrades.com bundle): open the page in your browser, press Ctrl+A and Ctrl+C, then paste into the box. You can also open a page you saved. Every Steam game link is listed; package and bundle links (`/sub/`, `/bundle/`) name no single game and are left out. The app does not download the page itself, because sites such as lestrades block automated visits.
+- **Web page** (for example a lestrades.com bundle): open the page in your browser, press Ctrl+A and Ctrl+C, then paste into the box (a page pasted into the titles box is picked up too). You can also open a page you saved. Every Steam game link is listed; package and bundle links (`/sub/`, `/bundle/`) name no single game and are left out; add those by title. Games IGDB does not know, often DLC, are listed unticked. The app does not download the page itself, because sites such as lestrades block automated visits.
 - **Steam library** or **Steam wishlist**: enter your profile URL or SteamID and press Fetch. This needs `STEAM_API_KEY`, and Steam's privacy settings must allow the list to be read.
 
 The status defaults to `Backlog`, with games you have played or are playing left out of it. Importing again skips games already queued with the same status and list.

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { type ChangeEvent, type ClipboardEvent, type FormEvent, useState } from "react";
+import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   importSteam,
   PLAY_STATUSES,
@@ -12,13 +19,16 @@ import {
 import { FIELD } from "./styles";
 
 interface Props {
+  /** A web page pasted elsewhere, to read now. Empty when there is none. */
+  page: string;
+  onPageRead: () => void;
   onImported: () => void;
 }
 
 type Source = "page" | SteamSource;
 
 /** Read games from a web page, Steam library or wishlist, choose some, then queue them. */
-export function SteamImport({ onImported }: Props) {
+export function SteamImport({ page, onPageRead, onImported }: Props) {
   const [profile, setProfile] = useState("");
   const [source, setSource] = useState<Source>("page");
   const [status, setStatus] = useState<PlayStatus | "">("Backlog");
@@ -26,6 +36,7 @@ export function SteamImport({ onImported }: Props) {
   const [onlyNew, setOnlyNew] = useState(true);
   const listName = list.trim();
   const skipsPlayed = status === "Backlog" && onlyNew;
+  const section = useRef<HTMLElement>(null);
   const [games, setGames] = useState<SteamGame[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -47,13 +58,32 @@ export function SteamImport({ onImported }: Props) {
       setGames([]);
       const { games: found, packages } = await readSteamLinks(text);
       setGames(found);
-      setSelected(new Set(found.map((g) => g.appid)));
+      // IGDB rarely knows DLC, so unnamed entries start unticked. With no names at all,
+      // the lookup itself failed and everything stays ticked.
+      const named = found.filter((g) => g.name !== null);
+      const ticked = named.length ? named : found;
+      setSelected(new Set(ticked.map((g) => g.appid)));
+      const unknown = found.length - ticked.length;
       setMessage(
         `${found.length} Steam games found.` +
-          (packages ? ` ${packages} package or bundle links were left out.` : ""),
+          (unknown ? ` ${unknown} unknown to IGDB (often DLC) are unticked.` : "") +
+          (packages
+            ? ` ${packages} package or bundle links were left out; add those by title.`
+            : ""),
       );
     });
   }
+
+  useEffect(() => {
+    if (!page) return;
+    setSource("page");
+    setStatus("Backlog");
+    readPage(page);
+    section.current?.scrollIntoView({ behavior: "smooth" });
+    onPageRead();
+    // Only a new page should trigger this, not the handlers being recreated.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   function paste(event: ClipboardEvent) {
     event.preventDefault();
@@ -102,7 +132,7 @@ export function SteamImport({ onImported }: Props) {
   }
 
   return (
-    <section className="space-y-2">
+    <section ref={section} className="space-y-2">
       <h2 className="text-lg font-semibold">Import Steam games</h2>
       <form onSubmit={fetchGames} className="flex flex-wrap gap-2">
         <select
