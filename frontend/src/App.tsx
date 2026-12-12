@@ -4,15 +4,18 @@ import {
   addJob,
   type BannedApp,
   cancelWaiting,
+  getSummary,
   type Job,
   listBanned,
   listJobs,
   PLAY_STATUSES,
   type PlayStatus,
   removeJob,
+  type Summary,
 } from "./api";
 import { Attention } from "./Attention";
 import { pastedPage } from "./pastedPage";
+import { SettingsTab } from "./SettingsTab";
 import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
 
@@ -21,6 +24,7 @@ const TABS = [
   ["titles", "Titles and URLs"],
   ["steam", "Steam import"],
   ["attention", "Needs attention"],
+  ["settings", "Settings"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 const STATE_COLOR: Record<Job["status"], string> = {
@@ -38,6 +42,7 @@ export function App() {
   const [playStatus, setPlayStatus] = useState<PlayStatus | "">("Played");
   const [listName, setListName] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [banned, setBanned] = useState<BannedApp[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -55,7 +60,12 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [nextJobs, nextBanned] = await Promise.all([listJobs(), listBanned()]);
+      const [nextJobs, nextBanned, nextSummary] = await Promise.all([
+        listJobs(),
+        listBanned(),
+        getSummary(),
+      ]);
+      setSummary(nextSummary);
       setJobs(nextJobs);
       setBanned(nextBanned);
       setLoadError("");
@@ -80,9 +90,10 @@ export function App() {
     setSubmitting(true);
     setActionError("");
     let added = 0;
+    const batch = crypto.randomUUID();
     try {
       for (const line of lines) {
-        await addJob(line, playStatus, listName.trim());
+        await addJob(line, playStatus, listName.trim(), batch);
         added += 1;
       }
       setText("");
@@ -162,12 +173,12 @@ export function App() {
               </option>
             ))}
             <option value="" className="dark:bg-slate-900">
-              No status
+              No status (list only)
             </option>
           </select>
           <input
             aria-label="List name"
-            placeholder="Add to list (optional)"
+            placeholder={playStatus ? "Add to list (optional)" : "List name (required)"}
             maxLength={200}
             className={FIELD}
             value={listName}
@@ -201,7 +212,11 @@ export function App() {
         <Attention jobs={stuck} banned={banned} act={(request, failure) => void act(request, failure)} />
       </div>
 
-      <div hidden={tab === "attention"} className="space-y-2">
+      <div hidden={tab !== "settings"}>
+        <SettingsTab />
+      </div>
+
+      <div hidden={tab === "attention" || tab === "settings"} className="space-y-2">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lg font-semibold">Queue</h2>
           {queued.some((job) => job.status === "pending" || job.status === "ready") && (
@@ -210,6 +225,16 @@ export function App() {
             </button>
           )}
         </div>
+
+        {summary && summary.total > 0 && (
+          <p role="status" className="font-semibold">
+            {summary.waiting > 0
+              ? `Importing: ${summary.total - summary.waiting} of ${summary.total} checked.`
+              : `Added ${summary.added} new ${summary.added === 1 ? "game" : "games"} out of ${summary.total}.`}
+            {summary.already > 0 && ` Already there: ${summary.already}.`}
+            {summary.attention > 0 && ` Needs your attention: ${summary.attention}.`}
+          </p>
+        )}
 
         {queued.length === 0 ? (
           <p className="text-slate-500">The queue is empty.</p>

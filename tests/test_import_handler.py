@@ -84,7 +84,7 @@ def test_only_new_leaves_a_played_game_alone_but_still_lists_it(
     job = queue.list_jobs(conn)[0]
     conn.close()
     assert job["status"] == "done"
-    assert (job["error"] or "").startswith(note) if note else job["error"] is None
+    assert job["error"] == (f"{note}, not added to Backlog" if note else None)
     assert [action for _, action in browser.calls] == ["Backlog", "list:Test"]
 
 

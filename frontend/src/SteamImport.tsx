@@ -119,7 +119,13 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
   function queueSelected() {
     void run(async () => {
       const chosen = games.filter((g) => selected.has(g.appid));
-      const { added, skipped } = await importSteam(chosen, status, listName, skipsPlayed);
+      const { added, skipped } = await importSteam(
+        chosen,
+        status,
+        listName,
+        skipsPlayed,
+        crypto.randomUUID(),
+      );
       setGames([]);
       setMessage(`Queued ${added} games` + (skipped ? `, ${skipped} were already queued.` : "."));
       onChanged();
@@ -243,9 +249,14 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
                   />
                   <span className="min-w-0 flex-1 break-words">
                     {g.name ?? `Steam app ${g.appid}`}
+                    {g.low_review && (
+                      <span className="ml-2 text-sm text-red-700 dark:text-red-400">
+                        Steam: {g.low_review}
+                      </span>
+                    )}
                     {(g.dlc || !g.known) && (
                       <span className="ml-2 text-sm text-amber-700 dark:text-amber-400">
-                        {g.dlc ? "DLC" : "not on IGDB"}
+                        {[g.dlc && "DLC", !g.known && "not on IGDB"].filter(Boolean).join(", ")}
                       </span>
                     )}
                   </span>
@@ -280,12 +291,12 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
                 </option>
               ))}
               <option value="" className="dark:bg-slate-900">
-                No status
+                No status (list only)
               </option>
             </select>
             <input
               aria-label="List for these games"
-              placeholder="Add to list (optional)"
+              placeholder={status ? "Add to list (optional)" : "List name (required)"}
               maxLength={200}
               className={FIELD}
               value={list}

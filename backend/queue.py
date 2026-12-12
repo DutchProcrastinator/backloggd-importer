@@ -27,8 +27,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     list_name TEXT,
     name TEXT,
     only_new INTEGER NOT NULL DEFAULT 0,
+    batch TEXT,
+    outcome TEXT,
+    held INTEGER NOT NULL DEFAULT 0,
+    force INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS banned_apps (
     appid INTEGER PRIMARY KEY,
     name TEXT,
@@ -55,19 +60,27 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "only_new" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN only_new INTEGER NOT NULL DEFAULT 0")
         conn.commit()
-    for column in ("error", "slug", "candidates", "list_name", "name"):
+    for column in ("held", "force"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+            conn.commit()
+    for column in ("error", "slug", "candidates", "list_name", "name", "batch", "outcome"):
         if column not in columns:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
             conn.commit()
 
 
 def enqueue(
-    conn: sqlite3.Connection, title: str, play_status: str = "Played", list_name: str | None = None
+    conn: sqlite3.Connection,
+    title: str,
+    play_status: str = "Played",
+    list_name: str | None = None,
+    batch: str | None = None,
 ) -> int:
     """Insert a pending job and return its id. An empty `play_status` leaves the status alone."""
     cursor = conn.execute(
-        "INSERT INTO jobs (title, play_status, list_name) VALUES (?, ?, ?)",
-        (title, play_status, list_name),
+        "INSERT INTO jobs (title, play_status, list_name, batch) VALUES (?, ?, ?, ?)",
+        (title, play_status, list_name, batch),
     )
     conn.commit()
     return int(cursor.lastrowid or 0)
@@ -80,6 +93,7 @@ def enqueue_games(
     list_name: str | None = None,
     *,
     only_new: bool = False,
+    batch: str | None = None,
 ) -> int:
     """Insert (title, display name) jobs in one transaction. Return how many were new.
 
@@ -92,12 +106,12 @@ def enqueue_games(
         for title, name in games:
             added += conn.execute(
                 """
-                INSERT INTO jobs (title, name, play_status, list_name, only_new)
-                SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (
+                INSERT INTO jobs (title, name, play_status, list_name, only_new, batch)
+                SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (
                     SELECT 1 FROM jobs WHERE title = ?1 AND play_status = ?3 AND list_name IS ?4
                 )
                 """,
-                (title, name, play_status, list_name, only_new),
+                (title, name, play_status, list_name, only_new, batch),
             ).rowcount
     return added
 
@@ -114,7 +128,7 @@ def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlit
             SELECT id FROM jobs WHERE status = 'pending' OR (status = 'ready' AND ?)
             ORDER BY id LIMIT 1
         )
-        RETURNING id, title, play_status, list_name, slug, only_new
+        RETURNING id, title, play_status, list_name, slug, only_new, force
         """,
         (include_ready,),
     ).fetchone()
@@ -135,6 +149,70 @@ def set_status(
     """Set a job's status (used by the worker to record the outcome)."""
     conn.execute("UPDATE jobs SET status = ?, error = ? WHERE id = ?", (status, error, job_id))
     conn.commit()
+
+
+def set_done(
+    conn: sqlite3.Connection, job_id: int, outcome: str | None, note: str | None = None
+) -> None:
+    """Record a synced job. `outcome` is added, already or skipped."""
+    conn.execute(
+        "UPDATE jobs SET status = 'done', outcome = ?, error = ? WHERE id = ?",
+        (outcome, note, job_id),
+    )
+    conn.commit()
+
+
+def hold(conn: sqlite3.Connection, job_id: int, warning: str) -> None:
+    """Park a matched job until the user approves or removes it."""
+    conn.execute(
+        "UPDATE jobs SET status = 'needs_input', held = 1, error = ? WHERE id = ?",
+        (warning, job_id),
+    )
+    conn.commit()
+
+
+def approve(conn: sqlite3.Connection, job_id: int) -> bool:
+    """Queue a held job, without checking its ratings again. False if it is not held."""
+    cursor = conn.execute(
+        "UPDATE jobs SET status = 'pending', held = 0, force = 1, error = NULL"
+        " WHERE id = ? AND status = 'needs_input' AND held",
+        (job_id,),
+    )
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+DEFAULT_SETTINGS: dict[str, float] = {"max_steam_score": 3, "min_backloggd_rating": 2.0}
+
+
+def get_settings(conn: sqlite3.Connection) -> dict[str, float]:
+    saved = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM settings")}
+    return {key: saved.get(key, default) for key, default in DEFAULT_SETTINGS.items()}
+
+
+def save_settings(conn: sqlite3.Connection, values: dict[str, float]) -> None:
+    with conn:
+        conn.executemany(
+            "INSERT INTO settings (key, value) VALUES (?, ?)"
+            " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            list(values.items()),
+        )
+
+
+def batch_summary(conn: sqlite3.Connection) -> dict[str, int]:
+    """Counts for the most recently queued import."""
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+            COALESCE(SUM(outcome = 'added'), 0) AS added,
+            COALESCE(SUM(outcome IN ('already', 'skipped')), 0) AS already,
+            COALESCE(SUM(status IN ('pending', 'ready', 'running')), 0) AS waiting,
+            COALESCE(SUM(status IN ('needs_input', 'failed')), 0) AS attention
+        FROM jobs
+        WHERE batch = (SELECT batch FROM jobs WHERE batch IS NOT NULL ORDER BY id DESC LIMIT 1)
+        """
+    ).fetchone()
+    return dict(row)
 
 
 def set_slug(
@@ -168,7 +246,7 @@ def choose_candidate(conn: sqlite3.Connection, job_id: int, slug: str) -> bool:
     """Queue a needs_input job with one of its candidates. False if not applicable."""
     cursor = conn.execute(
         """
-        UPDATE jobs SET status = 'pending', slug = ?, candidates = NULL, error = NULL
+        UPDATE jobs SET status = 'pending', slug = ?, candidates = NULL, error = NULL, force = 0
         WHERE id = ? AND status = 'needs_input'
           AND EXISTS (SELECT 1 FROM json_each(jobs.candidates) WHERE value ->> 'slug' = ?)
         """,
@@ -182,7 +260,8 @@ def correct_title(conn: sqlite3.Connection, job_id: int, title: str) -> bool:
     """Replace the title of a needs_input or failed job and queue it. False if not applicable."""
     cursor = conn.execute(
         """
-        UPDATE jobs SET status = 'pending', title = ?, name = NULL, slug = NULL, candidates = NULL, error = NULL
+        UPDATE jobs SET status = 'pending', title = ?, name = NULL, slug = NULL, candidates = NULL,
+            error = NULL, held = 0, force = 0
         WHERE id = ? AND status IN ('needs_input', 'failed')
         """,
         (title, job_id),
@@ -198,7 +277,7 @@ def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]
     does not push them out of sight.
     """
     rows = conn.execute(
-        "SELECT id, title, name, play_status, list_name, status, error, candidates, created_at"
+        "SELECT id, title, name, play_status, list_name, status, error, candidates, held, created_at"
         " FROM jobs WHERE status IN ('needs_input', 'failed')"
         " OR id IN (SELECT id FROM jobs ORDER BY id DESC LIMIT ?)"
         " ORDER BY id DESC",
@@ -208,7 +287,8 @@ def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]
     for row in rows:
         app_id = steam_app_id(row["title"])
         candidates = json.loads(row["candidates"] or "[]")
-        jobs.append({**dict(row), "candidates": candidates, "appid": app_id and int(app_id)})
+        job = {**dict(row), "candidates": candidates, "held": bool(row["held"])}
+        jobs.append({**job, "appid": app_id and int(app_id)})
     return jobs
 
 

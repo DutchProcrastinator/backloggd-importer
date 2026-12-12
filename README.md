@@ -31,11 +31,15 @@ The web UI has two tabs that share one queue: **Titles and URLs** for typing gam
 
 Games IGDB does not know are shown with their Steam store name and marked `DLC` or `not on IGDB`.
 
+**Low ratings.** Before changing anything, the worker checks the game's Backloggd rating and Steam reviews. By default it holds games rated below 2.0 on Backloggd, or with Steam reviews of `Negative` or worse (`Very Negative`, `Overwhelmingly Negative`), until you choose **Add anyway**. Change or switch off both thresholds in the **Settings** tab. A game that already has the chosen status is not held.
+
+Above the queue, a line sums up the latest import, for example "Added 6 new games out of 8". A game that already had the status or was already on the list counts as done, says so, and is not counted as new.
+
 The **Needs attention** tab holds games that failed or could not be matched. Pick one of the suggested games, type a better title, retry, or **Remove** the game. For Steam apps, **Ban from Steam imports** (also available in the preview list) hides it from future imports; banned apps can be unbanned in the same tab. In the queue, **Remove** drops one game and **Cancel all waiting** drops everything not yet synced. None of these change anything already on Backloggd.
 
 The status defaults to `Backlog`, with games you have played or are playing left out of it. Importing again skips games already queued with the same status and list.
 
-To also add games to a list, type the name of a list that already exists on your profile (or send `"list_name"`). Choose `No status` (`"status": null`) to only add them to the list. The importer never creates lists or removes games from them.
+To also add games to a list, type the name of a list that already exists on your profile (or send `"list_name"`). Choose `No status (list only)` (`"status": null`) to only add them to the list. The importer never creates lists or removes games from them.
 
 ## Project docs
 - `AGENTS.md` — rules for AI agents working in this repo

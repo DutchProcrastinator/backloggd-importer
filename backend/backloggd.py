@@ -9,6 +9,7 @@ is already set is never clicked again (that would switch it off).
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -30,6 +31,8 @@ BASE_URL: Final[str] = "https://www.backloggd.com"
 STATE_FILE: Final[Path] = Path(__file__).resolve().parent.parent / "storage_state.json"
 STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishlist")
 ACTIVE_CLASS: Final[str] = "btn-play-fill"
+# The average in the game page's structured data, out of 5. Absent for unrated games.
+RATING: Final[re.Pattern[str]] = re.compile(r'"ratingValue":\s*"?(\d+(?:\.\d+)?)')
 log = logging.getLogger(__name__)
 
 
@@ -92,6 +95,13 @@ class BackloggdBrowser:
             if body.get("action") is not True:
                 raise BackloggdSessionError(f"Backloggd did not confirm {status!r}: {body!r}")
             return True
+
+    async def inspect(self, url: str) -> tuple[float | None, tuple[str, ...]]:
+        """The game's average rating and the statuses already set on it. Changes nothing."""
+        async with self._game_page(url, "read the rating") as page:
+            found = RATING.search(await page.content())
+            active = [s for s in STATUSES if await _is_active(page, s)]
+            return (float(found.group(1)) if found else None), tuple(active)
 
     async def add_to_list(self, url: str, list_name: str) -> bool:
         """Add the game to an existing list. Return False if it is already on it.

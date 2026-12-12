@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { type FormEvent, useState } from "react";
 import {
+  approveJob,
   banApp,
   type BannedApp,
   type Job,
@@ -66,6 +67,15 @@ function StuckJob({ job, act }: { job: Job; act: Act }) {
             </button>
           ))}
         </div>
+      )}
+      {job.held && (
+        <button
+          type="button"
+          className={FIELD}
+          onClick={() => act(approveJob(job.id), "Could not approve that job.")}
+        >
+          Add anyway
+        </button>
       )}
       <form onSubmit={submit} className="flex gap-2">
         <input

@@ -44,6 +44,16 @@ class StoreItem:
     name: str
     is_dlc: bool = False
     parent_appid: int | None = None
+    # Steam's review summary: 1 (Overwhelmingly Negative) to 9 (Overwhelmingly Positive).
+    review_score: int | None = None
+    review_label: str | None = None
+
+
+def low_review(item: StoreItem | None, threshold: int) -> str | None:
+    """The review label if it is `threshold` or worse, else None. A threshold of 0 is off."""
+    if item is None or not item.review_score or item.review_score > threshold:
+        return None
+    return item.review_label
 
 
 async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, StoreItem]:
@@ -57,6 +67,7 @@ async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, 
         request = {
             "ids": [{"appid": i} for i in app_ids[start : start + STORE_BATCH]],
             "context": {"language": "english", "country_code": "US"},
+            "data_request": {"include_reviews": True},
         }
         try:
             resp = await http.get(
@@ -69,10 +80,15 @@ async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, 
             break
         for row in rows:
             if row.get("success") == 1 and row.get("name") and row.get("appid"):
+                reviews = (row.get("reviews") or {}).get("summary_filtered") or {}
+                if not reviews.get("review_count"):
+                    reviews = {}
                 items[int(row["appid"])] = StoreItem(
                     name=row["name"],
                     is_dlc=row.get("type") == DLC_TYPE,
                     parent_appid=(row.get("related_items") or {}).get("parent_appid"),
+                    review_score=reviews.get("review_score"),
+                    review_label=reviews.get("review_score_label"),
                 )
     return items
 

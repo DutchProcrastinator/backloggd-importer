@@ -23,6 +23,7 @@ from backend.steam import (
     SteamError,
     count_package_links,
     linked_app_ids,
+    low_review,
     store_items,
 )
 
@@ -36,6 +37,8 @@ class Target(BaseModel):
 
     status: Literal["Played", "Playing", "Backlog", "Wishlist"] | None = "Played"
     list_name: str | None = Field(default=None, max_length=200)
+    # Jobs sharing a batch are summed up together ("added 6 of 8").
+    batch: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def something_to_do(self) -> Self:
@@ -62,6 +65,13 @@ class SteamImportIn(Target):
 class BanIn(BaseModel):
     appid: int = Field(gt=0)
     name: str | None = Field(default=None, max_length=300)
+
+
+class SettingsIn(BaseModel):
+    """0 switches a warning off."""
+
+    max_steam_score: int = Field(ge=0, le=9)
+    min_backloggd_rating: float = Field(ge=0, le=5)
 
 
 class LinksIn(BaseModel):
@@ -131,7 +141,7 @@ def create_job(
     if not title:
         raise HTTPException(status_code=422, detail="title must not be blank")
     play_status = body.status or ""
-    job_id = queue.enqueue(conn, title, play_status, body.list_name)
+    job_id = queue.enqueue(conn, title, play_status, body.list_name, body.batch)
     return {
         "id": job_id,
         "title": title,
@@ -161,8 +171,9 @@ async def steam_preview(
     hidden = {row["appid"] for row in queue.banned(conn)}
     shown = [g for g in games if g.appid not in hidden]
     names = await _names([g.appid for g in shown if not g.name], igdb)
-    missing = [g.appid for g in shown if not g.name and g.appid not in names]
-    store = await store_items(http, missing)
+    missing = {g.appid for g in shown if not g.name and g.appid not in names}
+    store = await store_items(http, [g.appid for g in shown])
+    max_score = int(queue.get_settings(conn)["max_steam_score"])
     listed = []
     for g in shown:
         item = store.get(g.appid)
@@ -172,6 +183,7 @@ async def steam_preview(
                 "name": g.name or names.get(g.appid) or (item.name if item else None),
                 "known": g.appid not in missing,
                 "dlc": bool(item and item.is_dlc),
+                "low_review": low_review(item, max_score),
             }
         )
     return {"games": listed, "banned": len(games) - len(shown)}
@@ -200,7 +212,8 @@ async def steam_links(
     hidden = {row["appid"] for row in queue.banned(conn)}
     app_ids = [i for i in linked if i not in hidden]
     names = await _names(app_ids, igdb)
-    store = await store_items(http, [i for i in app_ids if i not in names])
+    store = await store_items(http, app_ids)
+    max_score = int(queue.get_settings(conn)["max_steam_score"])
     games = []
     for i in app_ids:
         item = store.get(i)
@@ -211,6 +224,7 @@ async def steam_links(
                 "playtime_minutes": None,
                 "known": i in names,
                 "dlc": bool(item and item.is_dlc),
+                "low_review": low_review(item, max_score),
             }
         )
     return {
@@ -229,7 +243,12 @@ def steam_import(
     hidden = {row["appid"] for row in queue.banned(conn)}
     games = [(f"steam:{g.appid}", g.name) for g in body.games if g.appid not in hidden]
     added = queue.enqueue_games(
-        conn, games, body.status or "", body.list_name, only_new=body.only_new
+        conn,
+        games,
+        body.status or "",
+        body.list_name,
+        only_new=body.only_new,
+        batch=body.batch,
     )
     return {"added": added, "skipped": len(games) - added}
 
@@ -306,6 +325,36 @@ def unban_app(
     if not queue.unban(conn, app_id):
         raise HTTPException(status_code=404, detail="that app is not banned")
     return {"appid": app_id}
+
+
+@app.post("/api/jobs/{job_id}/approve")
+def approve_job(
+    job_id: int,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, Any]:
+    """Import a low-rated game anyway."""
+    if not queue.approve(conn, job_id):
+        raise HTTPException(status_code=409, detail="that job is not waiting for approval")
+    return {"id": job_id, "status": "pending"}
+
+
+@app.get("/api/summary")
+def get_summary(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+    return queue.batch_summary(conn)
+
+
+@app.get("/api/settings")
+def get_settings(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, float]:
+    return queue.get_settings(conn)
+
+
+@app.put("/api/settings")
+def put_settings(
+    body: SettingsIn,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, float]:
+    queue.save_settings(conn, body.model_dump())
+    return queue.get_settings(conn)
 
 
 # Mounted last so the API routes take precedence. Present only after `npm run build`.

@@ -182,6 +182,17 @@ class IGDBClient:
                 return GameMatch(name=game["name"], slug=game["slug"])
         return None
 
+    async def steam_id_for(self, slug: str) -> int | None:
+        """The Steam app IGDB links to a game, if any."""
+        query = (
+            "fields uid; "
+            f'where external_game_source = {STEAM_SOURCE_ID} & game.slug = "{slug.replace(chr(34), "")}";'
+            " limit 10;"
+        )
+        rows = await self._query(EXTERNAL_GAMES_URL, query)
+        ids = [int(r["uid"]) for r in rows if str(r.get("uid", "")).isdigit()]
+        return min(ids, default=None)
+
     async def names_by_steam_ids(self, app_ids: list[int]) -> dict[int, str]:
         """Game names for many Steam app IDs at once; unknown IDs are left out."""
         names: dict[int, str] = {}

@@ -15,6 +15,7 @@ Testing on the real Backloggd account.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Low-rating warnings with thresholds in a Settings tab, "already there" notes and an import summary (89 pytest total).
 - [2026-12-12] Needs attention tab, remove/cancel queued jobs, ban Steam apps, Steam names and DLC warnings for apps IGDB does not link (81 pytest total).
 - [2026-12-12] Web UI split into two tabs, Titles and URLs and Steam import, sharing one queue.
 - [2026-12-12] Fixed: a web page pasted into the titles box counted every line as a game.

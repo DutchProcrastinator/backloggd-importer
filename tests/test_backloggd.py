@@ -147,3 +147,21 @@ def test_game_already_on_list_is_not_unticked(tmp_path: Path) -> None:
 def test_missing_or_ambiguous_list_raises(tmp_path: Path, titles: tuple[str, ...]) -> None:
     with pytest.raises(BackloggdSessionError, match="list"):
         _add(tmp_path, "Test", titles=titles)
+
+
+def test_inspect_reads_the_rating_and_statuses_without_clicking(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"cookies": [], "origins": []}))
+    body = _page("backlog").replace("<body>", '<body><script>{"ratingValue": "1.73"}</script>')
+
+    async def serve(route: Route) -> None:
+        assert route.request.method == "GET"
+        await route.fulfill(content_type="text/html", body=body)
+
+    async def main() -> tuple[float | None, tuple[str, ...]]:
+        async with BackloggdBrowser(state_file=state) as browser:
+            assert browser._context is not None
+            await browser._context.route("**/*", serve)
+            return await browser.inspect(URL)
+
+    assert asyncio.run(main()) == (1.73, ("Backlog",))

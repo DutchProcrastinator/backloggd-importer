@@ -11,7 +11,7 @@ import logging
 import os
 import sqlite3
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from enum import Enum, auto
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from backend import queue
 from backend.backloggd import BackloggdBrowser, BackloggdOfflineError
 from backend.config import load_env
 from backend.igdb import BACKLOGGD_GAME_URL, IGDBClient, Lookup, steam_app_id
-from backend.steam import StoreItem, store_items
+from backend.steam import StoreItem, low_review, store_items
 
 log = logging.getLogger(__name__)
 OFFLINE_REASON = "Backloggd unreachable; will retry"
@@ -35,12 +35,33 @@ class Outcome(Enum):
 
 Resolver = Callable[[str], Awaitable[Lookup]]
 Store = Callable[[list[int]], Awaitable[dict[int, StoreItem]]]
-# (slug, play_status, list_name, only_new) -> a note to show on the finished job, if any
-Syncer = Callable[[str, str, str | None, bool], Awaitable[str | None]]
+
+
+@dataclass(frozen=True)
+class Synced:
+    outcome: str  # added, already (nothing to change) or skipped (left alone on purpose)
+    note: str | None = None
+
+
+# (slug, play_status, list_name, only_new) -> what happened
+Syncer = Callable[[str, str, str | None, bool], Awaitable[Synced | None]]
+# (slug, title, play_status, only_new) -> why the user should confirm first, if they should
+Check = Callable[[str, str, str, bool], Awaitable[str | None]]
+ALREADY = {
+    "Played": "already marked Played",
+    "Playing": "already marked Playing",
+    "Backlog": "already in your Backlog",
+    "Wishlist": "already on your Wishlist",
+}
 
 
 async def process_next(
-    conn: sqlite3.Connection, resolve: Resolver, sync: Syncer, *, online: bool = True
+    conn: sqlite3.Connection,
+    resolve: Resolver,
+    sync: Syncer,
+    *,
+    online: bool = True,
+    check: Check | None = None,
 ) -> Outcome:
     """Match and sync one job. With `online=False`, only match and leave it `ready`."""
     row = queue.claim_next(conn, include_ready=online)
@@ -63,7 +84,12 @@ async def process_next(
         if not online:
             queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
             return Outcome.PROCESSED
-        note = await sync(
+        if check is not None and not row["force"]:
+            warning = await check(str(slug), title, str(row["play_status"]), bool(row["only_new"]))
+            if warning:
+                queue.hold(conn, job_id, warning)
+                return Outcome.PROCESSED
+        synced = await sync(
             str(slug), str(row["play_status"]), row["list_name"], bool(row["only_new"])
         )
     except BackloggdOfflineError as exc:
@@ -74,7 +100,7 @@ async def process_next(
         log.exception("job %s failed: %s", job_id, title)
         queue.set_status(conn, job_id, "failed", _first_line(exc))
     else:
-        queue.set_status(conn, job_id, "done", note)
+        queue.set_done(conn, job_id, *((synced.outcome, synced.note) if synced else (None, None)))
     return Outcome.PROCESSED
 
 
@@ -92,6 +118,7 @@ async def run_worker(
     idle_seconds: float = 2.0,
     offline_seconds: float = 60.0,
     stop: asyncio.Event | None = None,
+    check: Check | None = None,
 ) -> None:
     """Drain the queue until `stop` is set. Waits `delay_seconds` between games.
 
@@ -102,7 +129,8 @@ async def run_worker(
     loop = asyncio.get_running_loop()
     offline_until = 0.0
     while not stop.is_set():
-        outcome = await process_next(conn, resolve, sync, online=loop.time() >= offline_until)
+        online = loop.time() >= offline_until
+        outcome = await process_next(conn, resolve, sync, online=online, check=check)
         if outcome is Outcome.OFFLINE:
             offline_until = loop.time() + offline_seconds
         pause = idle_seconds if outcome is Outcome.IDLE else delay_seconds
@@ -133,6 +161,39 @@ async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) 
     return Lookup(None, await igdb_client.suggest(titles), name=item.name, reason=reason)
 
 
+def make_rating_check(
+    conn: sqlite3.Connection, igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store
+) -> Check:
+    """Warn about games rated below the user's thresholds, before anything is changed."""
+
+    async def check(slug: str, title: str, play_status: str, only_new: bool) -> str | None:
+        settings = queue.get_settings(conn)
+        max_score = int(settings["max_steam_score"])
+        min_rating = settings["min_backloggd_rating"]
+        if not max_score and not min_rating:
+            return None
+        rating, active = await browser.inspect(BACKLOGGD_GAME_URL.format(slug=slug))
+        # Nothing would change, so there is nothing to warn about.
+        if play_status in active or (only_new and {"Played", "Playing"} & set(active)):
+            return None
+        low = []
+        if min_rating and rating is not None and rating < min_rating:
+            low.append(f"Backloggd rating {rating:.1f} (your minimum is {min_rating:g})")
+        if max_score:
+            try:
+                app_id = steam_app_id(title)
+                number = int(app_id) if app_id else await igdb_client.steam_id_for(slug)
+                if number:
+                    label = low_review((await store([number])).get(number), max_score)
+                    if label:
+                        low.append(f"Steam reviews are {label}")
+            except httpx.HTTPError as exc:
+                log.warning("could not look up Steam reviews: %s", type(exc).__name__)
+        return "Low rating: " + "; ".join(low) if low else None
+
+    return check
+
+
 def make_import_handlers(
     igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store | None = None
 ) -> tuple[Resolver, Syncer]:
@@ -145,21 +206,31 @@ def make_import_handlers(
             return await describe_unlinked(igdb_client, store, int(app_id))
         return found
 
-    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> str | None:
+    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> Synced:
         url = BACKLOGGD_GAME_URL.format(slug=slug)
-        note = None
+        notes: list[str] = []
+        added = skipped = False
         if play_status:
             unless = ("Played", "Playing") if only_new else ()
             changed = await browser.set_status(url, play_status, unless)
             if isinstance(changed, str):
-                note = f"already {changed}, not added to {play_status}"
-                log.info("%s on %s", note, url)
+                skipped = True
+                notes.append(f"already {changed}, not added to {play_status}")
+            elif changed:
+                added = True
+                log.info("%s set on %s", play_status, url)
             else:
-                log.info("%s %s on %s", play_status, "set" if changed else "already set", url)
+                notes.append(ALREADY[play_status])
         if list_name:
-            added = await browser.add_to_list(url, list_name)
-            log.info("%s %s list %r", url, "added to" if added else "already on", list_name)
-        return note
+            if await browser.add_to_list(url, list_name):
+                added = True
+                log.info("added to list %r: %s", list_name, url)
+            else:
+                notes.append(f"already on list {list_name}")
+        note = "; ".join(notes) or None
+        if note:
+            log.info("%s: %s", url, note)
+        return Synced("added" if added else "skipped" if skipped else "already", note)
 
     return resolve, sync
 
@@ -177,10 +248,14 @@ async def main_async(db_path: Path | None = None) -> None:
                 recovered = queue.requeue_running(conn)
                 if recovered:
                     log.info("requeued %s job(s) left running by a previous crash", recovered)
-                handlers = make_import_handlers(
-                    igdb_client, browser, lambda ids: store_items(http, ids)
+                def store(ids: list[int]) -> Awaitable[dict[int, StoreItem]]:
+                    return store_items(http, ids)
+
+                await run_worker(
+                    conn,
+                    *make_import_handlers(igdb_client, browser, store),
+                    check=make_rating_check(conn, igdb_client, browser, store),
                 )
-                await run_worker(conn, *handlers)
     finally:
         conn.close()
 

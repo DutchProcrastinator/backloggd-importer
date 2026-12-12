@@ -52,3 +52,6 @@
 - [2026-12-12] Names and DLC type for apps IGDB does not link come from Steam's keyless `IStoreBrowseService/GetItems` — it is batched and says what is DLC instead of us guessing.
 - [2026-12-12] Suggestions for unlinked apps are never auto-matched — they come from names only and the importer cannot undo a change on Backloggd.
 - [2026-12-12] Bans are stored by Steam app ID and apply to Steam imports, not to URLs typed by hand — typing a URL is an explicit request.
+- [2026-12-12] Low-rated games are held for approval, not warned about afterwards — the importer cannot undo a change on Backloggd.
+- [2026-12-12] The rating check is a separate read-only page load before syncing, using the rating in the page's structured data — one extra request per game, kept apart from the code that clicks.
+- [2026-12-12] Default Steam threshold is `Negative` (review score 3); `Mostly Negative` is milder and can be selected.

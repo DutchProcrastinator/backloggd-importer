@@ -19,6 +19,8 @@ export interface Job {
   status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
   error: string | null;
   candidates: Candidate[];
+  /** Matched, but rated low: waiting for the user's approval. */
+  held: boolean;
   /** Set when the job was queued by Steam app ID or URL. */
   appid: number | null;
   created_at: string;
@@ -33,6 +35,21 @@ export interface SteamGame {
   /** Whether IGDB links this app ID to a game. */
   known: boolean;
   dlc: boolean;
+  /** Steam's review label, if it is at or below the warning threshold. */
+  low_review: string | null;
+}
+
+export interface Summary {
+  total: number;
+  added: number;
+  already: number;
+  waiting: number;
+  attention: number;
+}
+
+export interface Settings {
+  max_steam_score: number;
+  min_backloggd_rating: number;
 }
 
 export interface BannedApp {
@@ -74,12 +91,14 @@ export const importSteam = (
   status: PlayStatus | "",
   listName: string,
   onlyNew: boolean,
+  batch: string,
 ): Promise<{ added: number; skipped: number }> =>
   post("/api/steam/import", {
     games: games.map(({ appid, name }) => ({ appid, name })),
     status: status || null,
     list_name: listName || null,
     only_new: onlyNew,
+    batch,
   });
 
 export const listJobs = (): Promise<Job[]> => request<Job[]>("/api/jobs");
@@ -88,11 +107,12 @@ export const addJob = (
   title: string,
   status: PlayStatus | "",
   listName: string,
+  batch: string,
 ): Promise<unknown> =>
   request("/api/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, status: status || null, list_name: listName || null }),
+    body: JSON.stringify({ title, status: status || null, list_name: listName || null, batch }),
   });
 
 export const retryJob = (id: number): Promise<unknown> =>
@@ -118,3 +138,17 @@ export const banApp = (appid: number, name: string | null): Promise<unknown> =>
 
 export const unbanApp = (appid: number): Promise<unknown> =>
   request(`/api/banned/${appid}`, { method: "DELETE" });
+
+export const approveJob = (id: number): Promise<unknown> =>
+  request(`/api/jobs/${id}/approve`, { method: "POST" });
+
+export const getSummary = (): Promise<Summary> => request<Summary>("/api/summary");
+
+export const getSettings = (): Promise<Settings> => request<Settings>("/api/settings");
+
+export const saveSettings = (settings: Settings): Promise<Settings> =>
+  request("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
