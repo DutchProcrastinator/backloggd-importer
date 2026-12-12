@@ -19,3 +19,5 @@
 - [2026-12-12] Backend deps in `backend/requirements.txt` (fastapi, uvicorn, httpx, pytest); rapidfuzz deferred until matching code needs it.
 - [2026-12-12] Backend default port 8787 — 8000 was held by an unrelated process; 8787 is an uncommon dev port.
 - [2026-12-12] `Annotated[..., Depends(...)]` for FastAPI dependencies — satisfies ruff B008 without disabling the rule.
+- [2026-12-12] Worker takes an injected async handler — keeps the queue loop testable without Playwright or Backloggd; the real browser handler is wired in later.
+- [2026-12-12] Queue status is a plain text column with `running` added as an intermediate state — claim-then-process makes the single worker's progress visible; no error column yet, failures are logged.

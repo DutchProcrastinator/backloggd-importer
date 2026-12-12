@@ -12,10 +12,12 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
+- Jobs left in `running` after a crash are not reset to `pending`.
 - Spike marks only Played; other statuses (Playing/Backlog/Wishlist) use a different menu, not implemented.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Worker loop `backend/worker.py` with injected handler, claim/set_status queue helpers, 3 worker tests (10 pytest total).
 - [2026-12-12] Backend scaffold: `backend/app.py` (`GET /api/status`), `backend/queue.py` (stdlib SQLite queue), 2 pytest tests passing, ruff clean.
 - [2026-12-12] Fixed spike set-status readback (read play_type before closing browser); end-to-end run exits 0.
 - [2026-12-12] Set Played on GTA VI through the spike (modal selection verified).
