@@ -45,6 +45,13 @@ def claim_next(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return row
 
 
+def requeue_running(conn: sqlite3.Connection) -> int:
+    """Move jobs left in 'running' (from a crashed worker) back to 'pending'. Return the count."""
+    cursor = conn.execute("UPDATE jobs SET status = 'pending' WHERE status = 'running'")
+    conn.commit()
+    return cursor.rowcount
+
+
 def set_status(conn: sqlite3.Connection, job_id: int, status: str) -> None:
     """Set a job's status (used by the worker to mark done or failed)."""
     conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (status, job_id))

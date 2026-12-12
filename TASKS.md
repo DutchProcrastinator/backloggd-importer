@@ -12,11 +12,11 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Jobs left in `running` after a crash are not reset to `pending`.
 - Spike marks only Played; other statuses (Playing/Backlog/Wishlist) use a different menu, not implemented.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Worker startup requeues jobs left `running` after a crash (22 pytest total).
 - [2026-12-12] Browser module `backend/backloggd.py` sets Played; worker entry point `python -m backend.worker` wires IGDB + browser (21 pytest total). Live set verified on GTA VI.
 - [2026-12-12] IGDB lookup `backend/igdb.py` with mocked-HTTP tests (16 pytest total).
 - [2026-12-12] Worker loop `backend/worker.py` with injected handler, claim/set_status queue helpers, 3 worker tests (10 pytest total).

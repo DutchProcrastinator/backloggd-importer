@@ -79,3 +79,11 @@ def test_run_worker_drains_queue_then_stops(db_path: Path) -> None:
     assert seen == ["A", "B"]
     assert queue.count_by_status(conn) == {"done": 2}
     conn.close()
+
+
+def test_requeue_running_recovers_crashed_jobs(db_path: Path) -> None:
+    conn = _conn_with(db_path, "Hades", "Celeste")
+    queue.claim_next(conn)  # simulate a worker that died mid-job
+    assert queue.requeue_running(conn) == 1
+    assert queue.count_by_status(conn) == {"pending": 2}
+    conn.close()

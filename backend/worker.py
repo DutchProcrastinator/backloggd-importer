@@ -99,7 +99,10 @@ async def main_async(db_path: Path | None = None) -> None:
                 os.environ["IGDB_CLIENT_ID"], os.environ["IGDB_CLIENT_SECRET"], http
             )
             async with BackloggdBrowser(headless=True) as browser:
-                await run_worker(conn, make_import_handler(igdb_client, browser))
+                recovered = queue.requeue_running(conn)
+            if recovered:
+                log.info("requeued %s job(s) left running by a previous crash", recovered)
+            await run_worker(conn, make_import_handler(igdb_client, browser))
     finally:
         conn.close()
 
