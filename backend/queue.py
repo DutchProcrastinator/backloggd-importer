@@ -25,6 +25,13 @@ def connect(path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+def enqueue(conn: sqlite3.Connection, title: str) -> int:
+    """Insert a pending job for a game title and return its id."""
+    cursor = conn.execute("INSERT INTO jobs (title) VALUES (?)", (title,))
+    conn.commit()
+    return int(cursor.lastrowid or 0)
+
+
 def count_by_status(conn: sqlite3.Connection) -> dict[str, int]:
     """Return how many jobs exist per status."""
     rows = conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").fetchall()
