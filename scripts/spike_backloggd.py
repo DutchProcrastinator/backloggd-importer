@@ -33,10 +33,9 @@ STATE_FILE: Final[Path] = Path(__file__).resolve().parent.parent / "storage_stat
 RATE_LIMIT_SECONDS: Final[float] = 1.5
 VALID_STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishlist")
 
-# UNVERIFIED selectors: fill in from the `dump` output and record them in DECISIONS.md.
-STATUS_CONTROL_SELECTOR: Final[str] = "text=Add to Played"  # placeholder
-STATUS_OPTION_TEMPLATE: Final[str] = "text={status}"  # placeholder
-STATUS_SAVED_SELECTOR: Final[str] = ".flash-notice"  # placeholder
+# Status buttons seen in `dump` on a game page (logged in). The page has two copies
+# of each; the first visible one is clicked. Saving is not yet confirmed on the site.
+STATUS_BUTTON_SELECTOR: Final[str] = "button.button-link.btn-play"
 
 
 async def _launch(headless: bool) -> tuple[Browser, BrowserContext]:
@@ -82,9 +81,9 @@ async def cmd_dump(url: str) -> int:
 
 
 async def _set_status(page: Page, status: str) -> None:
-    await page.locator(STATUS_CONTROL_SELECTOR).first.click()
-    await page.locator(STATUS_OPTION_TEMPLATE.format(status=status)).first.click()
-    await page.locator(STATUS_SAVED_SELECTOR).first.wait_for(timeout=10_000)
+    buttons = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status)
+    await buttons.first.click()
+    await page.wait_for_load_state("networkidle", timeout=15_000)
 
 
 async def cmd_set_status(url: str, status: str) -> int:
