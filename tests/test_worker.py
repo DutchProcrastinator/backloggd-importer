@@ -39,7 +39,7 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
     conn = _conn_with(db_path, "Hades")
     seen: list[str] = []
 
-    async def sync(slug: str, play_status: str) -> None:
+    async def sync(slug: str, play_status: str, list_name: str | None) -> None:
         seen.append(slug)
 
     assert asyncio.run(worker.process_next(conn, resolve, sync)) is worker.Outcome.PROCESSED
@@ -51,7 +51,7 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
 def test_process_next_marks_failed_and_continues(db_path: Path) -> None:
     conn = _conn_with(db_path, "Broken", "Celeste")
 
-    async def sync(slug: str, play_status: str) -> None:
+    async def sync(slug: str, play_status: str, list_name: str | None) -> None:
         if slug == "broken":
             raise RuntimeError("boom")
 
@@ -68,7 +68,7 @@ def test_run_worker_drains_queue_then_stops(db_path: Path) -> None:
     conn = _conn_with(db_path, "A", "B")
     seen: list[str] = []
 
-    async def sync(slug: str, play_status: str) -> None:
+    async def sync(slug: str, play_status: str, list_name: str | None) -> None:
         seen.append(slug)
 
     async def main() -> None:
@@ -105,10 +105,10 @@ def test_offline_job_waits_as_ready_and_later_jobs_are_still_matched(db_path: Pa
         matched.append(title)
         return await resolve(title)
 
-    async def down(slug: str, play_status: str) -> None:
+    async def down(slug: str, play_status: str, list_name: str | None) -> None:
         raise BackloggdOfflineError("503")
 
-    async def up(slug: str, play_status: str) -> None:
+    async def up(slug: str, play_status: str, list_name: str | None) -> None:
         pass
 
     async def main() -> None:
@@ -132,7 +132,7 @@ def test_run_worker_pauses_syncing_after_an_outage_then_retries(db_path: Path) -
     conn = _conn_with(db_path, "Hades")
     attempts: list[str] = []
 
-    async def flaky(slug: str, play_status: str) -> None:
+    async def flaky(slug: str, play_status: str, list_name: str | None) -> None:
         attempts.append(slug)
         if len(attempts) == 1:
             raise BackloggdOfflineError("down")

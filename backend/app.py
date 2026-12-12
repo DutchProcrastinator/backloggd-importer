@@ -19,7 +19,15 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 class JobIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
-    status: Literal["Played", "Playing", "Backlog", "Wishlist"] = "Played"
+    status: Literal["Played", "Playing", "Backlog", "Wishlist"] | None = "Played"
+    list_name: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def something_to_do(self) -> Self:
+        self.list_name = (self.list_name or "").strip() or None
+        if self.status is None and self.list_name is None:
+            raise ValueError("choose a status, a list, or both")
+        return self
 
 
 class ResolveIn(BaseModel):
@@ -58,8 +66,15 @@ def create_job(
     title = body.title.strip()
     if not title:
         raise HTTPException(status_code=422, detail="title must not be blank")
-    job_id = queue.enqueue(conn, title, body.status)
-    return {"id": job_id, "title": title, "play_status": body.status, "status": "pending"}
+    play_status = body.status or ""
+    job_id = queue.enqueue(conn, title, play_status, body.list_name)
+    return {
+        "id": job_id,
+        "title": title,
+        "play_status": play_status,
+        "list_name": body.list_name,
+        "status": "pending",
+    }
 
 
 @app.get("/api/jobs")

@@ -29,6 +29,10 @@ class FakeBrowser:
         self.calls.append((url, status))
         return True
 
+    async def add_to_list(self, url: str, list_name: str) -> bool:
+        self.calls.append((url, f"list:{list_name}"))
+        return True
+
 
 def _process(db_path: Path, found: Lookup, browser: FakeBrowser) -> list[dict[str, Any]]:
     conn = queue.connect(db_path)
@@ -45,6 +49,22 @@ def test_match_sets_status_on_the_game_page(db_path: Path) -> None:
     jobs = _process(db_path, Lookup(GameMatch(name="Hades", slug="hades--1")), browser)
     assert browser.calls == [("https://www.backloggd.com/games/hades--1/", "Wishlist")]
     assert jobs[0]["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    ("play_status", "expected"), [("Backlog", ["Backlog", "list:Test"]), ("", ["list:Test"])]
+)
+def test_list_is_added_with_or_without_a_status(
+    db_path: Path, play_status: str, expected: list[str]
+) -> None:
+    conn = queue.connect(db_path)
+    queue.enqueue(conn, "Hades", play_status, "Test")
+    browser = FakeBrowser()
+    found = Lookup(GameMatch(name="Hades", slug="hades--1"))
+    steps = worker.make_import_handlers(FakeIGDB(found), browser)  # type: ignore[arg-type]
+    asyncio.run(worker.process_next(conn, *steps))
+    conn.close()
+    assert [action for _, action in browser.calls] == expected
 
 
 def test_unsure_match_waits_for_input_with_candidates(db_path: Path) -> None:

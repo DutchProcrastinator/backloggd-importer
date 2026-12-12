@@ -12,7 +12,8 @@ export interface Candidate {
 export interface Job {
   id: number;
   title: string;
-  play_status: PlayStatus;
+  play_status: PlayStatus | "";
+  list_name: string | null;
   status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
   error: string | null;
   candidates: Candidate[];
@@ -27,11 +28,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const listJobs = (): Promise<Job[]> => request<Job[]>("/api/jobs");
 
-export const addJob = (title: string, status: PlayStatus): Promise<unknown> =>
+export const addJob = (
+  title: string,
+  status: PlayStatus | "",
+  listName: string,
+): Promise<unknown> =>
   request("/api/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, status }),
+    body: JSON.stringify({ title, status: status || null, list_name: listName || null }),
   });
 
 export const retryJob = (id: number): Promise<unknown> =>

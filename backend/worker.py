@@ -33,7 +33,7 @@ class Outcome(Enum):
 
 
 Resolver = Callable[[str], Awaitable[Lookup]]
-Syncer = Callable[[str, str], Awaitable[None]]
+Syncer = Callable[[str, str, str | None], Awaitable[None]]
 
 
 async def process_next(
@@ -57,7 +57,7 @@ async def process_next(
         if not online:
             queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
             return Outcome.PROCESSED
-        await sync(str(slug), str(row["play_status"]))
+        await sync(str(slug), str(row["play_status"]), row["list_name"])
     except BackloggdOfflineError as exc:
         log.warning("job %s waits, Backloggd is unreachable: %s", job_id, _first_line(exc))
         queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
@@ -107,12 +107,16 @@ async def run_worker(
 def make_import_handlers(
     igdb_client: IGDBClient, browser: BackloggdBrowser
 ) -> tuple[Resolver, Syncer]:
-    """Build the real steps: title -> IGDB match, and slug -> status on Backloggd."""
+    """Build the real steps: title -> IGDB match, and slug -> status and list on Backloggd."""
 
-    async def sync(slug: str, play_status: str) -> None:
+    async def sync(slug: str, play_status: str, list_name: str | None) -> None:
         url = BACKLOGGD_GAME_URL.format(slug=slug)
-        changed = await browser.set_status(url, play_status)
-        log.info("%s %s on %s", play_status, "set" if changed else "already set", url)
+        if play_status:
+            changed = await browser.set_status(url, play_status)
+            log.info("%s %s on %s", play_status, "set" if changed else "already set", url)
+        if list_name:
+            added = await browser.add_to_list(url, list_name)
+            log.info("%s %s list %r", url, "added to" if added else "already on", list_name)
 
     return igdb_client.find_game, sync
 

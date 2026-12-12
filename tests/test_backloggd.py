@@ -83,3 +83,55 @@ def test_unknown_status_is_rejected(tmp_path: Path) -> None:
 def test_outage_is_reported_as_offline(tmp_path: Path, down: str) -> None:
     with pytest.raises(BackloggdOfflineError):
         _run(tmp_path, "Played", down=down)
+
+
+def _list_page(titles: tuple[str, ...], checked: bool) -> str:
+    entries = "".join(
+        f'<input type="checkbox" id="box{i}" {"checked" if checked else ""}>'
+        f'<label class="list-entry" for="box{i}"><p class="list-entry-title">{title}</p></label>'
+        for i, title in enumerate(titles)
+    )
+    save = "fetch('/api/list/quick/1', {method: 'POST', body: document.querySelector(':checked').id})"
+    return (
+        '<html><body><div class="fc-consent-root"></div><button id="add-to-list">Manage</button>'
+        f'<div id="list-container">{entries}</div>'
+        f'<button id="add-to-list-save" onclick="{save.replace(chr(34), "&quot;")}">Save</button>'
+        "</body></html>"
+    )
+
+
+def _add(
+    tmp_path: Path, name: str, titles: tuple[str, ...] = ("Other", "Test"), checked: bool = False
+) -> tuple[bool, list[str]]:
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"cookies": [], "origins": []}))
+    posts: list[str] = []
+
+    async def serve(route: Route) -> None:
+        if route.request.method == "POST":
+            posts.append(route.request.post_data or "")
+            await route.fulfill(body="")
+        else:
+            await route.fulfill(content_type="text/html", body=_list_page(titles, checked))
+
+    async def main() -> bool:
+        async with BackloggdBrowser(state_file=state) as browser:
+            assert browser._context is not None
+            await browser._context.route("**/*", serve)
+            return await browser.add_to_list(URL, name)
+
+    return asyncio.run(main()), posts
+
+
+def test_adds_to_the_named_list_ignoring_case(tmp_path: Path) -> None:
+    assert _add(tmp_path, "test") == (True, ["box1"])
+
+
+def test_game_already_on_list_is_not_unticked(tmp_path: Path) -> None:
+    assert _add(tmp_path, "Test", checked=True) == (False, [])
+
+
+@pytest.mark.parametrize("titles", [("Other",), ("Test", "test")])
+def test_missing_or_ambiguous_list_raises(tmp_path: Path, titles: tuple[str, ...]) -> None:
+    with pytest.raises(BackloggdSessionError, match="list"):
+        _add(tmp_path, "Test", titles=titles)

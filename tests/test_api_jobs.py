@@ -13,7 +13,13 @@ from backend import queue
 def test_create_job_enqueues_pending_title(client: TestClient, db_path: Path) -> None:
     response = client.post("/api/jobs", json={"title": "  Hades  "})
     assert response.status_code == 201
-    assert response.json() == {"id": 1, "title": "Hades", "play_status": "Played", "status": "pending"}
+    assert response.json() == {
+        "id": 1,
+        "title": "Hades",
+        "play_status": "Played",
+        "list_name": None,
+        "status": "pending",
+    }
 
     conn = queue.connect(db_path)
     row = conn.execute("SELECT title, status FROM jobs WHERE id = 1").fetchone()
@@ -117,3 +123,15 @@ def test_resolve_requires_exactly_one_answer(client: TestClient, db_path: Path) 
     _needs_input(db_path)
     for body in ({}, {"title": "  "}, {"slug": "hades--1", "title": "Hades"}):
         assert client.post("/api/jobs/1/resolve", json=body).status_code == 422
+
+
+def test_create_job_with_list_and_no_status(client: TestClient, db_path: Path) -> None:
+    body = {"title": "Hades", "status": None, "list_name": " Test "}
+    assert client.post("/api/jobs", json=body).status_code == 201
+    job = client.get("/api/jobs").json()[0]
+    assert (job["play_status"], job["list_name"]) == ("", "Test")
+
+
+def test_create_job_needs_a_status_or_a_list(client: TestClient) -> None:
+    body = {"title": "Hades", "status": None, "list_name": "  "}
+    assert client.post("/api/jobs", json=body).status_code == 422

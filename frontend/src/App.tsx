@@ -69,7 +69,8 @@ function Review({ job, onAnswer }: ReviewProps) {
 
 export function App() {
   const [text, setText] = useState("");
-  const [playStatus, setPlayStatus] = useState<PlayStatus>("Played");
+  const [playStatus, setPlayStatus] = useState<PlayStatus | "">("Played");
+  const [listName, setListName] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -102,7 +103,7 @@ export function App() {
     let added = 0;
     try {
       for (const line of lines) {
-        await addJob(line, playStatus);
+        await addJob(line, playStatus, listName.trim());
         added += 1;
       }
       setText("");
@@ -141,22 +142,33 @@ export function App() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select
             aria-label="Status"
             className={FIELD}
             value={playStatus}
-            onChange={(e) => setPlayStatus(e.target.value as PlayStatus)}
+            onChange={(e) => setPlayStatus(e.target.value as PlayStatus | "")}
           >
             {PLAY_STATUSES.map((s) => (
               <option key={s} className="dark:bg-slate-900">
                 {s}
               </option>
             ))}
+            <option value="" className="dark:bg-slate-900">
+              No status
+            </option>
           </select>
+          <input
+            aria-label="List name"
+            placeholder="Add to list (optional)"
+            maxLength={200}
+            className={FIELD}
+            value={listName}
+            onChange={(e) => setListName(e.target.value)}
+          />
           <button
             type="submit"
-            disabled={submitting || lines.length === 0}
+            disabled={submitting || lines.length === 0 || (!playStatus && !listName.trim())}
             className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
           >
             Add {lines.length || ""} to queue
@@ -178,7 +190,11 @@ export function App() {
             <li key={job.id} className="flex items-start gap-3 py-2">
               <div className="min-w-0 flex-1 break-words">
                 {job.title}
-                <span className="ml-2 text-sm text-slate-500">{job.play_status}</span>
+                <span className="ml-2 text-sm text-slate-500">
+                  {[job.play_status, job.list_name && `list: ${job.list_name}`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
                 {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
                 {job.status === "needs_input" && (
                   <Review

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Backloggd browser automation: sets a game's status with the saved session.
+"""Backloggd browser automation: sets statuses and list entries with the saved session.
 
 One instance owns one Playwright browser (single worker, per DECISIONS.md).
 Played, Playing, Backlog and Wishlist are independent toggle buttons, so a status that
@@ -9,6 +9,8 @@ is already set is never clicked again (that would switch it off).
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
@@ -72,17 +74,7 @@ class BackloggdBrowser:
         """
         if status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {status!r}")
-        if self._context is None:
-            raise BackloggdSessionError("BackloggdBrowser must be used as an async context manager.")
-        page = await self._context.new_page()
-        try:
-            try:
-                loaded = await page.goto(url, wait_until="domcontentloaded")
-            except PlaywrightError as exc:
-                raise BackloggdOfflineError(f"could not reach Backloggd: {exc}") from exc
-            if loaded is not None and loaded.status >= 500:
-                raise BackloggdOfflineError(f"Backloggd returned {loaded.status}")
-            await _dismiss_consent(page)
+        async with self._game_page(url, f"set {status!r}") as page:
             # The page holds hidden mobile copies of each button; only the visible one works.
             container = page.locator(
                 f".{status.lower()}-btn-container:has(p.log-status-btn-label):visible"
@@ -93,18 +85,75 @@ class BackloggdBrowser:
             async with page.expect_response(_is_log_post, timeout=15_000) as reply:
                 await container.locator("button.btn-play").click()
             response = await reply.value
-            if response.status >= 500:
-                raise BackloggdOfflineError(f"Backloggd returned {response.status}")
+            _raise_if_server_error(response)
             body = await response.json()
             if body.get("action") is not True:
                 raise BackloggdSessionError(f"Backloggd did not confirm {status!r}: {body!r}")
             return True
+
+    async def add_to_list(self, url: str, list_name: str) -> bool:
+        """Add the game to an existing list. Return False if it is already on it.
+
+        Lists are matched by name, ignoring case; this never creates or unticks one.
+        """
+        async with self._game_page(url, f"add to list {list_name!r}") as page:
+            await page.locator("#add-to-list:visible").first.click()
+            # The list entries load after the dialog opens; an account without lists gets a link.
+            await page.locator(
+                "#list-container label.list-entry, #list-container a[href$='/lists/']"
+            ).first.wait_for(state="attached", timeout=15_000)
+            entries = page.locator("#list-container label.list-entry")
+            titles = await entries.locator(".list-entry-title").all_inner_texts()
+            wanted = list_name.strip().casefold()
+            matches = [i for i, title in enumerate(titles) if title.strip().casefold() == wanted]
+            if len(matches) != 1:
+                problem = "no list" if not matches else "more than one list"
+                raise BackloggdSessionError(f"{problem} named {list_name!r} on your profile")
+            entry = entries.nth(matches[0])
+            box_id = await entry.get_attribute("for")
+            if await page.locator(f"#{box_id}").is_checked():
+                return False
+            await entry.click()
+            async with page.expect_response(_is_list_post, timeout=15_000) as reply:
+                await page.locator("#add-to-list-save").click()
+            response = await reply.value
+            _raise_if_server_error(response)
+            if not response.ok:
+                raise BackloggdSessionError(
+                    f"Backloggd refused the list change: {response.status}"
+                )
+            return True
+
+    @asynccontextmanager
+    async def _game_page(self, url: str, action: str) -> AsyncIterator[Page]:
+        """Open the game page and turn Playwright failures into session errors."""
+        if self._context is None:
+            raise BackloggdSessionError("BackloggdBrowser must be used as an async context manager.")
+        page = await self._context.new_page()
+        try:
+            try:
+                loaded = await page.goto(url, wait_until="domcontentloaded")
+            except PlaywrightError as exc:
+                raise BackloggdOfflineError(f"could not reach Backloggd: {exc}") from exc
+            if loaded is not None:
+                _raise_if_server_error(loaded)
+            await _dismiss_consent(page)
+            yield page
         except PlaywrightError as exc:
             raise BackloggdSessionError(
-                f"could not set {status!r} on {url} (is the session still logged in?): {exc}"
+                f"could not {action} on {url} (is the session still logged in?): {exc}"
             ) from exc
         finally:
             await page.close()
+
+
+def _raise_if_server_error(response: Response) -> None:
+    if response.status >= 500:
+        raise BackloggdOfflineError(f"Backloggd returned {response.status}")
+
+
+def _is_list_post(response: Response) -> bool:
+    return response.request.method == "POST" and "/api/list/quick/" in response.url
 
 
 def _is_log_post(response: Response) -> bool:

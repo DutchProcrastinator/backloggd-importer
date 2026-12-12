@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     error TEXT,
     slug TEXT,
     candidates TEXT,
+    list_name TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -42,16 +43,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "play_status" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
         conn.commit()
-    for column in ("error", "slug", "candidates"):
+    for column in ("error", "slug", "candidates", "list_name"):
         if column not in columns:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
             conn.commit()
 
 
-def enqueue(conn: sqlite3.Connection, title: str, play_status: str = "Played") -> int:
-    """Insert a pending job for a game title and return its id."""
+def enqueue(
+    conn: sqlite3.Connection, title: str, play_status: str = "Played", list_name: str | None = None
+) -> int:
+    """Insert a pending job and return its id. An empty `play_status` leaves the status alone."""
     cursor = conn.execute(
-        "INSERT INTO jobs (title, play_status) VALUES (?, ?)", (title, play_status)
+        "INSERT INTO jobs (title, play_status, list_name) VALUES (?, ?, ?)",
+        (title, play_status, list_name),
     )
     conn.commit()
     return int(cursor.lastrowid or 0)
@@ -69,7 +73,7 @@ def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlit
             SELECT id FROM jobs WHERE status = 'pending' OR (status = 'ready' AND ?)
             ORDER BY id LIMIT 1
         )
-        RETURNING id, title, play_status, slug
+        RETURNING id, title, play_status, list_name, slug
         """,
         (include_ready,),
     ).fetchone()
@@ -139,7 +143,7 @@ def correct_title(conn: sqlite3.Connection, job_id: int, title: str) -> bool:
 def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]]:
     """Return the newest jobs first, with `candidates` decoded."""
     rows = conn.execute(
-        "SELECT id, title, play_status, status, error, candidates, created_at"
+        "SELECT id, title, play_status, list_name, status, error, candidates, created_at"
         " FROM jobs ORDER BY id DESC LIMIT ?",
         (limit,),
     ).fetchall()
