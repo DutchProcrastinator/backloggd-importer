@@ -14,3 +14,7 @@
 - [2026-12-12] Menu options are `p.log-status-btn-label` elements inside the status menu. Spike selects one by exact text and reports the active state from `play_type`. Not yet run live with a selection, since Played is already active.
 - [2026-12-12] The Played status button opens a "Set your played status" modal (#quick-play-type-modal) with options Played, Completed, Retired, Shelved, Abandoned, each a div.play-type-option[title]. The `filled` class and `play_type` mark the active one. Completed was active on the test game, so choosing Played downgrades it.
 - [2026-12-12] Spike live run set Played via the modal: play_type went from `completed` to `played` (verified by read-only reload). The script crashed reading the state immediately after the click, so it now waits for domcontentloaded first.
+- [2026-12-12] Spike readback happens before `browser.close()` — reading from a closed page raised TargetClosedError, so the state is captured first.
+- [2026-12-12] Queue uses stdlib `sqlite3` (no SQLAlchemy) — the schema is one table; an ORM adds a dependency with no benefit yet.
+- [2026-12-12] Backend deps in `backend/requirements.txt` (fastapi, uvicorn, httpx, pytest); rapidfuzz deferred until matching code needs it.
+- [2026-12-12] `Annotated[..., Depends(...)]` for FastAPI dependencies — satisfies ruff B008 without disabling the rule.
