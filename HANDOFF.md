@@ -1,19 +1,19 @@
 # HANDOFF.md
 
 ## Completed
-- All four statuses, Steam URLs, web UI, retry, match review, offline handling, lists (earlier sessions).
-- Steam library and wishlist import: preview, select, queue (`backend/steam.py`, `frontend/src/SteamImport.tsx`).
-
-- Import Steam games from a pasted or saved web page (main use case: lestrades.com bundles), skipping played games.
+- Core import: Steam URLs and titles through Steam → IGDB → Backloggd, all four statuses, web UI, retry, match review, offline handling, lists.
+- Steam library and wishlist import with preview and selection (`backend/steam.py`, `frontend/src/SteamImport.tsx`).
+- Import from a pasted or saved web page (lestrades.com bundles), skipping played games (`frontend/src/pastedPage.ts`, `backend/app.py`).
+- Fixed: a pasted web page in the titles box now yields its Steam links; games unknown to IGDB (mostly DLC) are left unticked.
 
 ## Current State
-- Ruff, 76 pytest and `npm run build` pass. UI checked in a browser with fake Steam replies.
-- Live on a public profile the user supplied: library (25 games) and wishlist (92, 1 unnamed) fetch and queue into a temp database; a sample of 20 each matched 19/20 and 20/20.
-- 13,500 fake games: fetch, draw and select under 1 s, queueing about 2.5 s.
-- Synced live: three Steam library games set to Backlog on the logged-in account and confirmed by a second pass.
-- lestrades.com serves a bot check, so it is never fetched. Paste import is verified on the source of a real bundle (9620: 10 games, 8 ticked, 1 package left out); the played-game skip is verified live.
-- Restart a running backend and worker to pick up the changes (the database migrates itself).
+- Working tree clean; `main` is in sync with `origin/main` (last commit `165d1b5`).
+- Ruff, 76 pytest and `npm run build` passed at the last commit.
+- Live checks done: Steam library/wishlist fetch and queue, Steam-imported games synced to Backlog, paste import verified on a real bundle (9620), played-game skip verified live.
+- lestrades.com serves a bot check, so it is never fetched directly.
+- Restart a running backend and worker to pick up changes (the database migrates itself).
+- Known gap: queued jobs cannot be cancelled from the UI.
 
 ## Next Step
-- Possible: cancel/clear pending jobs, so a large mistaken import can be undone.
-- Files: `backend/steam.py`, `backend/app.py`, `frontend/src/SteamImport.tsx`.
+- Add cancel/clear for pending jobs so a large mistaken import can be undone.
+- Files: `backend/queue.py`, `backend/app.py`, `frontend/src/App.tsx`.
