@@ -13,7 +13,7 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 
 ## Active Bugs / Blockers
 - Spike marks only Played; other statuses (Playing/Backlog/Wishlist) use a different menu, not implemented.
-- Port 8000 is held by an unrelated process on this machine; the backend smoke test used a free port.
+- Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
 - [2026-12-12] Backend scaffold: `backend/app.py` (`GET /api/status`), `backend/queue.py` (stdlib SQLite queue), 2 pytest tests passing, ruff clean.

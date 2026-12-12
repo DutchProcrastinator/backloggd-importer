@@ -8,7 +8,7 @@
 
 ## Current State
 - Spike set-status verified end-to-end: exits 0, Played active per play_type (commit 739f45b fixed reading state after browser close).
-- Backend scaffold: `backend/app.py` (`GET /api/status`), `backend/queue.py` (SQLite). Run: `.venv/bin/python -m backend.app` (127.0.0.1:8000; port 8000 may be taken by another process). Tests: `.venv/bin/python -m pytest -q` (2 passing). Verified live on a free port.
+- Backend scaffold: `backend/app.py` (`GET /api/status`), `backend/queue.py` (SQLite). Run: `.venv/bin/python -m backend.app` (127.0.0.1:8787). Tests: `.venv/bin/python -m pytest -q` (2 passing).
 - Spike only handles Played; Playing/Backlog/Wishlist use a different menu, not implemented.
 - Frontend not started. No job-enqueue endpoints or Playwright worker yet.
 

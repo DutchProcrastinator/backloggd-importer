@@ -17,4 +17,5 @@
 - [2026-12-12] Spike readback happens before `browser.close()` — reading from a closed page raised TargetClosedError, so the state is captured first.
 - [2026-12-12] Queue uses stdlib `sqlite3` (no SQLAlchemy) — the schema is one table; an ORM adds a dependency with no benefit yet.
 - [2026-12-12] Backend deps in `backend/requirements.txt` (fastapi, uvicorn, httpx, pytest); rapidfuzz deferred until matching code needs it.
+- [2026-12-12] Backend default port 8787 — 8000 was held by an unrelated process; 8787 is an uncommon dev port.
 - [2026-12-12] `Annotated[..., Depends(...)]` for FastAPI dependencies — satisfies ruff B008 without disabling the rule.
