@@ -1,0 +1,69 @@
+"""Tests for the IGDB lookup. HTTP is mocked with httpx.MockTransport; no live calls."""
+
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+
+from backend import igdb
+
+
+def _mock_http(games: list[dict[str, str]], calls: list[httpx.Request]) -> httpx.AsyncClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.url.host == "id.twitch.tv":
+            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+        return httpx.Response(200, json=games)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def test_pick_match_prefers_exact_name_ignoring_case() -> None:
+    results = [{"name": "Hades II", "slug": "hades-ii"}, {"name": "hades", "slug": "hades"}]
+    match = igdb.pick_match("Hades", results)
+    assert match is not None and match.slug == "hades"
+
+
+def test_pick_match_falls_back_to_close_fuzzy_match() -> None:
+    match = igdb.pick_match("Celeste", [{"name": "Celeste ", "slug": "celeste"}])
+    assert match is not None and match.slug == "celeste"
+
+
+def test_pick_match_rejects_unrelated_results() -> None:
+    assert igdb.pick_match("Hades", [{"name": "Tetris", "slug": "tetris"}]) is None
+
+
+def test_backloggd_url_uses_slug() -> None:
+    match = igdb.GameMatch(name="Hades", slug="hades--1")
+    assert match.backloggd_url == "https://www.backloggd.com/games/hades--1/"
+
+
+def test_find_game_fetches_token_and_queries_igdb() -> None:
+    calls: list[httpx.Request] = []
+
+    async def main() -> igdb.GameMatch | None:
+        async with _mock_http([{"name": "Hades", "slug": "hades"}], calls) as http:
+            client = igdb.IGDBClient("id", "secret", http)
+            first = await client.find_game("Hades")
+            await client.find_game("Hades")  # token must be reused
+            return first
+
+    match = asyncio.run(main())
+    assert match is not None and match.slug == "hades"
+    token_calls = [c for c in calls if c.url.host == "id.twitch.tv"]
+    game_calls = [c for c in calls if c.url.host == "api.igdb.com"]
+    assert len(token_calls) == 1 and len(game_calls) == 2
+    assert game_calls[0].headers["Authorization"] == "Bearer tok"
+    assert game_calls[0].headers["Client-ID"] == "id"
+    assert b'search "Hades"' in game_calls[0].content
+
+
+def test_find_game_returns_none_when_nothing_matches() -> None:
+    calls: list[httpx.Request] = []
+
+    async def main() -> igdb.GameMatch | None:
+        async with _mock_http([], calls) as http:
+            return await igdb.IGDBClient("id", "secret", http).find_game("Nonexistent")
+
+    assert asyncio.run(main()) is None
