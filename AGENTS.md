@@ -22,7 +22,7 @@ Stack: Python 3.11+ (FastAPI, Uvicorn, SQLite, httpx, rapidfuzz, Playwright) bac
 - Keep this file under 60 lines.
 
 ## Verification
-- Not yet configured. Add commands here once the backend and frontend exist.
+- Spike lint: `.venv/bin/ruff check scripts/` (passes). No pytest suite or frontend build yet.
 
 ## Git
 - Small atomic commits after verified changes.

@@ -5,15 +5,17 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
-2. [x] Run `login` headful once to create `storage_state.json` (gitignored). Logged in via dump on 2026-12-12.
-3. [x] Run `dump` on a game page. Status selector set to `button.button-link.btn-play` (first visible).
-4. [ ] Run `set-status --url <game page> --status Played` and confirm the status changes on the site.
-5. [ ] Record the verified selectors and flow in `DECISIONS.md`.
+2. [x] Run `login` headful once to create `storage_state.json` (gitignored).
+3. [x] Find selectors via `dump`: status button `button.button-link.btn-play`; Played opens the `#quick-play-type-modal` options (`div.play-type-option[title]`); active marked by `play_type`.
+4. [x] Set Played on GTA VI via the modal (play_type `completed` -> `played`, verified read-only).
+5. [ ] Re-run `set-status` once end-to-end to confirm the script's own readback works after the reload fix.
 6. [ ] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Status click ran on the live site, but the class check did not change, so Played is not confirmed. Step 4 done for Played: modal selection set play_type to `played` on GTA VI (verified). Next: confirm the script's own readback after the fix, then Phase 0 is complete.
+- Spike's readback crashed once right after a click (page still reloading); fixed by waiting for domcontentloaded, not yet re-run end-to-end.
+- Spike marks only Played; other statuses (Playing/Backlog/Wishlist) use a different menu, not implemented.
 
 ## Recently Completed
+- [2026-12-12] Set Played on GTA VI through the spike (modal selection verified).
 - [2026-12-12] Wrote Phase 0 spike script (`scripts/spike_backloggd.py`); lint clean with ruff; Playwright Chromium installed in `.venv`.
 - [2026-12-12] Initialized project scaffold and repository.
