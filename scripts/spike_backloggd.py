@@ -153,9 +153,13 @@ async def _active_state(page: Page) -> str:
 
 
 async def _select_status(page: Page, status: str) -> None:
-    """Pick the state in the open menu, then wait for the page to update."""
+    """Pick a sub-state in the 'Set your played status' modal, then wait for the page to update.
+
+    Options are div.play-type-option with a title (Played, Completed, Retired, Shelved, Abandoned).
+    The modal overlay is not clicked: only the option itself.
+    """
     option = page.locator(
-        ".log-status-btn-label", has_text=re.compile(rf"^{status}$")
+        f'#quick-play-type-modal .play-type-option[title="{status}"]'
     ).first
     await option.click()
     await asyncio.sleep(2)
