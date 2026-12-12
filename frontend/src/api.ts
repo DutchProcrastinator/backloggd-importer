@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+export const PLAY_STATUSES = ["Played", "Playing", "Backlog", "Wishlist"] as const;
+export type PlayStatus = (typeof PLAY_STATUSES)[number];
+
+export interface Job {
+  id: number;
+  title: string;
+  play_status: PlayStatus;
+  status: "pending" | "running" | "done" | "failed";
+  error: string | null;
+  created_at: string;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  return (await response.json()) as T;
+}
+
+export const listJobs = (): Promise<Job[]> => request<Job[]>("/api/jobs");
+
+export const addJob = (title: string, status: PlayStatus): Promise<unknown> =>
+  request("/api/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, status }),
+  });
+
+export const retryJob = (id: number): Promise<unknown> =>
+  request(`/api/jobs/${id}/retry`, { method: "POST" });

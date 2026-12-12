@@ -30,3 +30,6 @@
 - [2026-12-12] A click is confirmed by the `/log/` JSON reply (`action: true`) instead of re-reading the DOM — it is the server's own answer.
 - [2026-12-12] The requested status is stored per job in `jobs.play_status`, added to old databases on connect — `jobs.status` already means queue state.
 - [2026-12-12] Bare numbers are not treated as Steam app IDs; only Steam URLs or `steam:<id>` — some games are titled with a number. No title fallback when an app ID is unknown to IGDB.
+- [2026-12-12] FastAPI serves `frontend/dist` when built — one process and one origin, so no CORS; Vite dev server proxies `/api`.
+- [2026-12-12] The UI polls `GET /api/jobs` every 3 s — enough for a local single-user queue, no websocket needed.
+- [2026-12-12] The IGDB token request sends credentials in the body — query strings are printed by httpx request logging.

@@ -64,6 +64,7 @@ def test_find_game_fetches_token_and_queries_igdb() -> None:
     assert len(token_calls) == 1 and len(game_calls) == 2
     assert game_calls[0].headers["Authorization"] == "Bearer tok"
     assert game_calls[0].headers["Client-ID"] == "id"
+    assert "secret" not in str(token_calls[0].url)
     assert b'search "Hades"' in game_calls[0].content
 
 

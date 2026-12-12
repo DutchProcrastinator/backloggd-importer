@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-Phase 0: Playwright spike — prove that a saved Backloggd session can set a game's status.
+Adding games to Backloggd lists; manual match review for failed titles.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -12,9 +12,13 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
+- Lists: needs a decision on how a list is chosen (blocked on user).
+- Backloggd-offline handling and Steam wishlist/library import are not started.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Web UI in `frontend/` (paste titles, pick status, queue list, retry); failure reasons stored per job (42 pytest total).
+- [2026-12-12] Fixed: IGDB `client_secret` was in the token request URL, which the worker logged.
 - [2026-12-12] Steam URLs and `steam:<id>` resolve through IGDB external games (40 pytest total).
 - [2026-12-12] All four statuses (Played, Playing, Backlog, Wishlist) set by `set_status`, verified live; `POST /api/jobs` takes an optional `status` (29 pytest total).
 - [2026-12-12] End-to-end worker run on the test profile: Hades and Celeste set Played, nonexistent title failed. Fixed the browser closing before the queue loop ran.

@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { addJob, type Job, listJobs, PLAY_STATUSES, type PlayStatus, retryJob } from "./api";
+
+const POLL_MS = 3000;
+const FIELD = "rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600";
+const STATE_COLOR: Record<Job["status"], string> = {
+  pending: "text-slate-500",
+  running: "text-blue-600 dark:text-blue-400",
+  done: "text-green-700 dark:text-green-400",
+  failed: "text-red-700 dark:text-red-400",
+};
+
+export function App() {
+  const [text, setText] = useState("");
+  const [playStatus, setPlayStatus] = useState<PlayStatus>("Played");
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      setJobs(await listJobs());
+      setLoadError("");
+    } catch {
+      setLoadError("Cannot reach the API. Is `python -m backend.app` running?");
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    setActionError("");
+    let added = 0;
+    try {
+      for (const line of lines) {
+        await addJob(line, playStatus);
+        added += 1;
+      }
+      setText("");
+    } catch {
+      // Keep only the lines that were not queued, so a resubmit adds no duplicates.
+      setText(lines.slice(added).join("\n"));
+      setActionError(`Could not add "${lines[added]}" (too long, or the API is down).`);
+    }
+    setSubmitting(false);
+    await refresh();
+  }
+
+  async function retry(id: number) {
+    setActionError("");
+    try {
+      await retryJob(id);
+    } catch {
+      setActionError("Could not retry that job.");
+    }
+    await refresh();
+  }
+
+  return (
+    <main className="mx-auto max-w-3xl space-y-6 p-4">
+      <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
+
+      <form onSubmit={submit} className="space-y-2">
+        <label htmlFor="titles" className="block">
+          One game title or Steam URL per line
+        </label>
+        <textarea
+          id="titles"
+          rows={6}
+          className={`w-full ${FIELD}`}
+          placeholder={"Celeste\nhttps://store.steampowered.com/app/1145360/"}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="flex gap-2">
+          <select
+            aria-label="Status"
+            className={FIELD}
+            value={playStatus}
+            onChange={(e) => setPlayStatus(e.target.value as PlayStatus)}
+          >
+            {PLAY_STATUSES.map((s) => (
+              <option key={s} className="dark:bg-slate-900">
+                {s}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={submitting || lines.length === 0}
+            className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+          >
+            Add {lines.length || ""} to queue
+          </button>
+        </div>
+      </form>
+
+      {[loadError, actionError].filter(Boolean).map((message) => (
+        <p key={message} role="alert" className="text-red-700 dark:text-red-400">
+          {message}
+        </p>
+      ))}
+
+      {jobs.length === 0 ? (
+        <p className="text-slate-500">The queue is empty.</p>
+      ) : (
+        <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+          {jobs.map((job) => (
+            <li key={job.id} className="flex items-start gap-3 py-2">
+              <div className="min-w-0 flex-1 break-words">
+                {job.title}
+                <span className="ml-2 text-sm text-slate-500">{job.play_status}</span>
+                {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
+              </div>
+              <span className={STATE_COLOR[job.status]}>{job.status}</span>
+              {job.status === "failed" && (
+                <button type="button" className="underline" onClick={() => void retry(job.id)}>
+                  Retry
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

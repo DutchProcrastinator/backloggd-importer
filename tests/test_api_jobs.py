@@ -58,3 +58,29 @@ def test_connect_adds_play_status_to_old_database(db_path: Path) -> None:
     row = queue.claim_next(conn)
     conn.close()
     assert row is not None and (row["title"], row["play_status"]) == ("Celeste", "Played")
+
+
+def test_list_jobs_is_newest_first_with_failure_reason(client: TestClient, db_path: Path) -> None:
+    client.post("/api/jobs", json={"title": "Hades"})
+    client.post("/api/jobs", json={"title": "Celeste", "status": "Backlog"})
+    conn = queue.connect(db_path)
+    queue.set_status(conn, 1, "failed", "no IGDB match")
+    conn.close()
+
+    jobs = client.get("/api/jobs").json()
+    assert [(j["title"], j["play_status"], j["status"], j["error"]) for j in jobs] == [
+        ("Celeste", "Backlog", "pending", None),
+        ("Hades", "Played", "failed", "no IGDB match"),
+    ]
+
+
+def test_retry_requeues_only_failed_jobs(client: TestClient, db_path: Path) -> None:
+    client.post("/api/jobs", json={"title": "Hades"})
+    assert client.post("/api/jobs/1/retry").status_code == 409
+    conn = queue.connect(db_path)
+    queue.set_status(conn, 1, "failed", "boom")
+    conn.close()
+
+    assert client.post("/api/jobs/1/retry").status_code == 200
+    job = client.get("/api/jobs").json()[0]
+    assert (job["status"], job["error"]) == ("pending", None)

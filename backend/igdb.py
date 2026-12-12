@@ -92,7 +92,7 @@ class IGDBClient:
         if self._token is None or time.monotonic() >= self._token_expires_at:
             resp = await self._http.post(
                 TOKEN_URL,
-                params={
+                data={  # request body, not the query string: URLs end up in logs
                     "client_id": self._client_id,
                     "client_secret": self._client_secret,
                     "grant_type": "client_credentials",

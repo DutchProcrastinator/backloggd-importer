@@ -33,9 +33,11 @@ async def process_next(conn: sqlite3.Connection, handler: Handler) -> bool:
     job_id, title = int(row["id"]), str(row["title"])
     try:
         await handler(title, str(row["play_status"]))
-    except Exception:
+    except Exception as exc:
         log.exception("job %s failed: %s", job_id, title)
-        queue.set_status(conn, job_id, "failed")
+        # First line only: Playwright errors carry a long call log.
+        reason = str(exc).strip().split("\n")[0][:300] or type(exc).__name__
+        queue.set_status(conn, job_id, "failed", reason)
     else:
         queue.set_status(conn, job_id, "done")
     return True

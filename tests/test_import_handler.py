@@ -51,6 +51,7 @@ def test_unmatched_job_is_marked_failed(db_path: Path) -> None:
     handle = worker.make_import_handler(FakeIGDB(None), FakeBrowser())  # type: ignore[arg-type]
     asyncio.run(worker.process_next(conn, handle))
     assert queue.count_by_status(conn) == {"failed": 1}
+    assert queue.list_jobs(conn)[0]["error"] == "no IGDB match for 'Nonexistent'"
     conn.close()
 
 

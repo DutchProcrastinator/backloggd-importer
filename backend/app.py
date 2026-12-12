@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend import queue
 
 app = FastAPI(title="Backloggd Importer")
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
 class JobIn(BaseModel):
@@ -44,6 +47,28 @@ def create_job(
         raise HTTPException(status_code=422, detail="title must not be blank")
     job_id = queue.enqueue(conn, title, body.status)
     return {"id": job_id, "title": title, "play_status": body.status, "status": "pending"}
+
+
+@app.get("/api/jobs")
+def get_jobs(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
+    """The newest jobs, for the web UI."""
+    return [dict(row) for row in queue.list_jobs(conn)]
+
+
+@app.post("/api/jobs/{job_id}/retry")
+def retry_job(
+    job_id: int,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, Any]:
+    """Queue a failed job again."""
+    if not queue.retry(conn, job_id):
+        raise HTTPException(status_code=409, detail="only a failed job can be retried")
+    return {"id": job_id, "status": "pending"}
+
+
+# Mounted last so the API routes take precedence. Present only after `npm run build`.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
 
 
 if __name__ == "__main__":
