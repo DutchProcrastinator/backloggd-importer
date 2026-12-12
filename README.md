@@ -31,7 +31,9 @@ The web UI has two tabs that share one queue: **Titles and URLs** for typing gam
 
 Games IGDB does not know are shown with their Steam store name and marked `DLC` or `not on IGDB`.
 
-**Low ratings.** Before changing anything, the worker checks the game's Backloggd rating and Steam reviews. By default it holds games rated below 2.0 on Backloggd, or with Steam reviews of `Negative` or worse (`Very Negative`, `Overwhelmingly Negative`), until you choose **Add anyway**. Change or switch off both thresholds in the **Settings** tab. A game that already has the chosen status is not held.
+**Warnings.** Before changing anything, the worker holds a game until you choose **Add anyway** if its Steam reviews are `Mostly Negative` or worse, or it is in Early Access. In the **Settings** tab you can change or switch off both, and also turn on a minimum Backloggd rating (off by default, because it loads one extra page per game). A game that already has the chosen status is not held.
+
+The three dots at the top show whether Steam, IGDB and Backloggd answer: green is online, pulsing orange is connecting, red is unreachable. They do not check your Backloggd login.
 
 Above the queue, a line sums up the latest import, for example "Added 6 new games out of 8". A game that already had the status or was already on the list counts as done, says so, and is not counted as new.
 

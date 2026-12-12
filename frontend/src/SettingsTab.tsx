@@ -14,7 +14,9 @@ const STEAM_LEVELS = [
 
 /** When to hold a game back and ask before adding it. */
 export function SettingsTab() {
-  const [score, setScore] = useState(3);
+  const [score, setScore] = useState(4);
+  const [earlyAccess, setEarlyAccess] = useState(true);
+  const [useRating, setUseRating] = useState(false);
   const [rating, setRating] = useState("2");
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
@@ -23,7 +25,9 @@ export function SettingsTab() {
     void getSettings().then(
       (settings) => {
         setScore(settings.max_steam_score);
-        setRating(String(settings.min_backloggd_rating));
+        setEarlyAccess(settings.warn_early_access > 0);
+        setUseRating(settings.min_backloggd_rating > 0);
+        if (settings.min_backloggd_rating > 0) setRating(String(settings.min_backloggd_rating));
         setLoaded(true);
       },
       () => setMessage("Could not load the settings; reload the page."),
@@ -33,7 +37,11 @@ export function SettingsTab() {
   async function save(event: FormEvent) {
     event.preventDefault();
     try {
-      await saveSettings({ max_steam_score: score, min_backloggd_rating: Number(rating) });
+      await saveSettings({
+        max_steam_score: score,
+        warn_early_access: earlyAccess ? 1 : 0,
+        min_backloggd_rating: useRating ? Number(rating) : 0,
+      });
       setMessage("Saved.");
     } catch {
       setMessage("Could not save the settings.");
@@ -42,7 +50,7 @@ export function SettingsTab() {
 
   return (
     <form onSubmit={save} className="space-y-3">
-      <p>Low-rated games wait under Needs attention until you choose “Add anyway”.</p>
+      <p>Games you are warned about wait under Needs attention until you choose “Add anyway”.</p>
       <label className="flex flex-wrap items-center gap-2">
         Warn when Steam reviews are
         <select
@@ -60,23 +68,47 @@ export function SettingsTab() {
           ))}
         </select>
       </label>
-      <label className="flex flex-wrap items-center gap-2">
-        Warn when the Backloggd rating is below
+      <label className="flex gap-2">
         <input
-          type="number"
-          min={0}
-          max={5}
-          step={0.1}
-          required
-          className={`w-24 ${FIELD}`}
-          value={rating}
+          type="checkbox"
+          checked={earlyAccess}
           onChange={(e) => {
-            setRating(e.target.value);
+            setEarlyAccess(e.target.checked);
             setMessage("");
           }}
         />
-        <span className="text-sm text-slate-500">out of 5; 0 turns this off</span>
+        Warn about Early Access games
       </label>
+      <label className="flex gap-2">
+        <input
+          type="checkbox"
+          checked={useRating}
+          onChange={(e) => {
+            setUseRating(e.target.checked);
+            setMessage("");
+          }}
+        />
+        Also check the Backloggd rating (slower: one extra page load per game)
+      </label>
+      {useRating && (
+        <label className="flex flex-wrap items-center gap-2">
+          Warn when the rating is below
+          <input
+            type="number"
+            min={0.5}
+            max={5}
+            step={0.1}
+            required
+            className={`w-24 ${FIELD}`}
+            value={rating}
+            onChange={(e) => {
+              setRating(e.target.value);
+              setMessage("");
+            }}
+          />
+          <span className="text-sm text-slate-500">out of 5</span>
+        </label>
+      )}
       <button
         type="submit"
         disabled={!loaded}

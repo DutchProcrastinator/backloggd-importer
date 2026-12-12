@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import time
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import asdict
 from pathlib import Path
@@ -71,6 +72,7 @@ class SettingsIn(BaseModel):
     """0 switches a warning off."""
 
     max_steam_score: int = Field(ge=0, le=9)
+    warn_early_access: int = Field(ge=0, le=1)
     min_backloggd_rating: float = Field(ge=0, le=5)
 
 
@@ -173,7 +175,8 @@ async def steam_preview(
     names = await _names([g.appid for g in shown if not g.name], igdb)
     missing = {g.appid for g in shown if not g.name and g.appid not in names}
     store = await store_items(http, [g.appid for g in shown])
-    max_score = int(queue.get_settings(conn)["max_steam_score"])
+    settings = queue.get_settings(conn)
+    max_score = int(settings["max_steam_score"])
     listed = []
     for g in shown:
         item = store.get(g.appid)
@@ -184,6 +187,7 @@ async def steam_preview(
                 "known": g.appid not in missing,
                 "dlc": bool(item and item.is_dlc),
                 "low_review": low_review(item, max_score),
+                "early_access": bool(settings["warn_early_access"] and item and item.early_access),
             }
         )
     return {"games": listed, "banned": len(games) - len(shown)}
@@ -213,7 +217,8 @@ async def steam_links(
     app_ids = [i for i in linked if i not in hidden]
     names = await _names(app_ids, igdb)
     store = await store_items(http, app_ids)
-    max_score = int(queue.get_settings(conn)["max_steam_score"])
+    settings = queue.get_settings(conn)
+    max_score = int(settings["max_steam_score"])
     games = []
     for i in app_ids:
         item = store.get(i)
@@ -225,6 +230,7 @@ async def steam_links(
                 "known": i in names,
                 "dlc": bool(item and item.is_dlc),
                 "low_review": low_review(item, max_score),
+                "early_access": bool(settings["warn_early_access"] and item and item.early_access),
             }
         )
     return {
@@ -355,6 +361,34 @@ def put_settings(
 ) -> dict[str, float]:
     queue.save_settings(conn, body.model_dump())
     return queue.get_settings(conn)
+
+
+# Pinged without credentials: any answer short of a server error means the service is up.
+SERVICES = {
+    "steam": "https://api.steampowered.com/ISteamWebAPIUtil/GetServerInfo/v1/",
+    "igdb": "https://api.igdb.com/v4/games",
+    "backloggd": "https://www.backloggd.com/",
+}
+HEALTH_TTL = 20.0
+_health: dict[str, tuple[float, bool]] = {}  # service -> (checked at, online)
+
+
+@app.get("/api/health/{service}")
+async def health(
+    service: Literal["steam", "igdb", "backloggd"],
+    http: Annotated[httpx.AsyncClient, Depends(get_http)],
+) -> dict[str, bool]:
+    """Whether a service answers. Cached briefly, so open tabs do not hammer it."""
+    cached = _health.get(service)
+    if cached and time.monotonic() - cached[0] < HEALTH_TTL:
+        return {"online": cached[1]}
+    try:
+        response = await http.get(SERVICES[service], timeout=8, follow_redirects=True)
+        online = response.status_code < 500
+    except httpx.HTTPError:
+        online = False
+    _health[service] = (time.monotonic(), online)
+    return {"online": online}
 
 
 # Mounted last so the API routes take precedence. Present only after `npm run build`.

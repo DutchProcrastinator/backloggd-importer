@@ -164,32 +164,42 @@ async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) 
 def make_rating_check(
     conn: sqlite3.Connection, igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store
 ) -> Check:
-    """Warn about games rated below the user's thresholds, before anything is changed."""
+    """Warn about low-rated and Early Access games, before anything is changed."""
+
+    async def steam_warnings(slug: str, title: str, max_score: int, early: bool) -> list[str]:
+        try:
+            app_id = steam_app_id(title)
+            number = int(app_id) if app_id else await igdb_client.steam_id_for(slug)
+            item = (await store([number])).get(number) if number else None
+        except httpx.HTTPError as exc:
+            log.warning("could not look up Steam details: %s", type(exc).__name__)
+            return []
+        found = []
+        label = low_review(item, max_score)
+        if label:
+            found.append(f"Steam reviews are {label}")
+        if early and item and item.early_access:
+            found.append("in Early Access")
+        return found
 
     async def check(slug: str, title: str, play_status: str, only_new: bool) -> str | None:
         settings = queue.get_settings(conn)
         max_score = int(settings["max_steam_score"])
+        early = bool(settings["warn_early_access"])
         min_rating = settings["min_backloggd_rating"]
-        if not max_score and not min_rating:
+        warnings = []
+        if max_score or early:
+            warnings = await steam_warnings(slug, title, max_score, early)
+        # Backloggd is only loaded if its rating counts, or there is a warning to confirm.
+        if not warnings and not min_rating:
             return None
         rating, active = await browser.inspect(BACKLOGGD_GAME_URL.format(slug=slug))
         # Nothing would change, so there is nothing to warn about.
         if play_status in active or (only_new and {"Played", "Playing"} & set(active)):
             return None
-        low = []
         if min_rating and rating is not None and rating < min_rating:
-            low.append(f"Backloggd rating {rating:.1f} (your minimum is {min_rating:g})")
-        if max_score:
-            try:
-                app_id = steam_app_id(title)
-                number = int(app_id) if app_id else await igdb_client.steam_id_for(slug)
-                if number:
-                    label = low_review((await store([number])).get(number), max_score)
-                    if label:
-                        low.append(f"Steam reviews are {label}")
-            except httpx.HTTPError as exc:
-                log.warning("could not look up Steam reviews: %s", type(exc).__name__)
-        return "Low rating: " + "; ".join(low) if low else None
+            warnings.insert(0, f"Backloggd rating {rating:.1f} (your minimum is {min_rating:g})")
+        return "Check before adding: " + "; ".join(warnings) if warnings else None
 
     return check
 

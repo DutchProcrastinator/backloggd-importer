@@ -36,7 +36,7 @@ class FakeIGDB:
 
 
 async def _store(app_ids: list[int]) -> dict[int, StoreItem]:
-    return {7: StoreItem("Game", review_score=3, review_label="Negative")}
+    return {7: StoreItem("Game", review_score=4, review_label="Mostly Negative")}
 
 
 def _drain(db_path: Path, browser: FakeBrowser) -> None:
@@ -54,11 +54,17 @@ def _drain(db_path: Path, browser: FakeBrowser) -> None:
 @pytest.mark.parametrize(
     ("rating", "settings", "warning"),
     [
-        (1.9, {}, "Low rating: Backloggd rating 1.9 (your minimum is 2); Steam reviews are Negative"),
-        (2.0, {}, "Low rating: Steam reviews are Negative"),
-        (2.0, {"max_steam_score": 2}, None),
-        (1.0, {"max_steam_score": 0, "min_backloggd_rating": 0}, None),
-        (None, {"max_steam_score": 0}, None),
+        (1.0, {}, "Check before adding: Steam reviews are Mostly Negative"),
+        (
+            1.9,
+            {"min_backloggd_rating": 2.0},
+            (
+                "Check before adding: Backloggd rating 1.9 (your minimum is 2);"
+                " Steam reviews are Mostly Negative"
+            ),
+        ),
+        (2.0, {"min_backloggd_rating": 2.0, "max_steam_score": 3}, None),
+        (1.0, {"max_steam_score": 0}, None),
     ],
 )
 def test_low_rated_games_are_held_until_approved(
@@ -82,12 +88,34 @@ def test_low_rated_games_are_held_until_approved(
     assert client.post(f"/api/jobs/{job['id']}/approve").status_code == 409
 
 
+def test_early_access_is_warned_about_unless_switched_off(
+    client: TestClient, db_path: Path
+) -> None:
+    async def early(app_ids: list[int]) -> dict[int, StoreItem]:
+        return {7: StoreItem("Game", early_access=True)}
+
+    async def check(browser: FakeBrowser) -> str | None:
+        conn = queue.connect(db_path)
+        run = worker.make_rating_check(conn, FakeIGDB(), browser, early)  # type: ignore[arg-type]
+        warning = await run("game", "Game", "Backlog", False)
+        conn.close()
+        return warning
+
+    assert asyncio.run(check(FakeBrowser())) == "Check before adding: in Early Access"
+    assert asyncio.run(check(FakeBrowser(active=("Backlog",)))) is None
+    conn = queue.connect(db_path)
+    queue.save_settings(conn, {"warn_early_access": 0})
+    conn.close()
+    # With nothing to warn about and no rating check, Backloggd is not even loaded.
+    assert asyncio.run(check(None)) is None  # type: ignore[arg-type]
+
+
 def test_game_already_there_counts_as_done_but_not_as_new(
     client: TestClient, db_path: Path
 ) -> None:
     for title, status in (("Old", "Backlog"), ("New", "Wishlist")):
         client.post("/api/jobs", json={"title": title, "status": status, "batch": "b"})
-    _drain(db_path, FakeBrowser(1.0, active=("Backlog",)))
+    _drain(db_path, FakeBrowser(active=("Backlog",)))
     jobs = {j["title"]: j for j in client.get("/api/jobs").json()}
     assert (jobs["Old"]["status"], jobs["Old"]["error"]) == ("done", "already in your Backlog")
     assert jobs["New"]["status"] == "needs_input"  # low rated, so not added yet
@@ -98,8 +126,8 @@ def test_game_already_there_counts_as_done_but_not_as_new(
 
 def test_settings_default_and_can_be_changed(client: TestClient) -> None:
     assert client.get("/api/settings").json() == {
-        "max_steam_score": 3, "min_backloggd_rating": 2.0,
+        "max_steam_score": 4, "warn_early_access": 1, "min_backloggd_rating": 0,
     }
-    changed = {"max_steam_score": 4, "min_backloggd_rating": 3.5}
+    changed = {"max_steam_score": 3, "warn_early_access": 0, "min_backloggd_rating": 3.5}
     assert client.put("/api/settings", json=changed).json() == changed
     assert client.put("/api/settings", json={**changed, "min_backloggd_rating": 9}).status_code == 422

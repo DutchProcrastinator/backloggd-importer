@@ -54,4 +54,6 @@
 - [2026-12-12] Bans are stored by Steam app ID and apply to Steam imports, not to URLs typed by hand — typing a URL is an explicit request.
 - [2026-12-12] Low-rated games are held for approval, not warned about afterwards — the importer cannot undo a change on Backloggd.
 - [2026-12-12] The rating check is a separate read-only page load before syncing, using the rating in the page's structured data — one extra request per game, kept apart from the code that clicks.
-- [2026-12-12] Default Steam threshold is `Negative` (review score 3); `Mostly Negative` is milder and can be selected.
+- [2026-12-12] Default Steam threshold is `Mostly Negative` and worse — the user's choice.
+- [2026-12-12] The Backloggd rating check is opt-in; Steam warnings load a game's Backloggd page only when there is something to warn about — keeps imports fast.
+- [2026-12-12] Service status pings each service without credentials and caches for 20 s — no extra Twitch tokens, and open tabs do not hammer the sites.

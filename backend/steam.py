@@ -47,6 +47,7 @@ class StoreItem:
     # Steam's review summary: 1 (Overwhelmingly Negative) to 9 (Overwhelmingly Positive).
     review_score: int | None = None
     review_label: str | None = None
+    early_access: bool = False
 
 
 def low_review(item: StoreItem | None, threshold: int) -> str | None:
@@ -67,7 +68,7 @@ async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, 
         request = {
             "ids": [{"appid": i} for i in app_ids[start : start + STORE_BATCH]],
             "context": {"language": "english", "country_code": "US"},
-            "data_request": {"include_reviews": True},
+            "data_request": {"include_reviews": True, "include_release": True},
         }
         try:
             resp = await http.get(
@@ -89,6 +90,7 @@ async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, 
                     parent_appid=(row.get("related_items") or {}).get("parent_appid"),
                     review_score=reviews.get("review_score"),
                     review_label=reviews.get("review_score_label"),
+                    early_access=bool(row.get("is_early_access")),
                 )
     return items
 

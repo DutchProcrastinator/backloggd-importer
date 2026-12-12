@@ -37,6 +37,8 @@ export interface SteamGame {
   dlc: boolean;
   /** Steam's review label, if it is at or below the warning threshold. */
   low_review: string | null;
+  /** Set only while Early Access warnings are on. */
+  early_access: boolean;
 }
 
 export interface Summary {
@@ -49,6 +51,7 @@ export interface Summary {
 
 export interface Settings {
   max_steam_score: number;
+  warn_early_access: number;
   min_backloggd_rating: number;
 }
 
@@ -152,3 +155,6 @@ export const saveSettings = (settings: Settings): Promise<Settings> =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
   });
+
+export const checkService = (service: string): Promise<{ online: boolean }> =>
+  request<{ online: boolean }>(`/api/health/${service}`);

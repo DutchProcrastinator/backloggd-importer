@@ -15,6 +15,7 @@ import {
 } from "./api";
 import { Attention } from "./Attention";
 import { pastedPage } from "./pastedPage";
+import { ServiceStatus } from "./ServiceStatus";
 import { SettingsTab } from "./SettingsTab";
 import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
@@ -127,7 +128,10 @@ export function App() {
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-4">
-      <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
+        <ServiceStatus />
+      </header>
 
       <nav className="flex gap-2 border-b border-slate-200 dark:border-slate-700">
         {TABS.map(([id, label]) => (

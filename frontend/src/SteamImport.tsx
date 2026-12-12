@@ -254,6 +254,11 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
                         Steam: {g.low_review}
                       </span>
                     )}
+                    {g.early_access && (
+                      <span className="ml-2 text-sm text-amber-700 dark:text-amber-400">
+                        Early Access
+                      </span>
+                    )}
                     {(g.dlc || !g.known) && (
                       <span className="ml-2 text-sm text-amber-700 dark:text-amber-400">
                         {[g.dlc && "DLC", !g.known && "not on IGDB"].filter(Boolean).join(", ")}

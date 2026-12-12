@@ -182,7 +182,12 @@ def approve(conn: sqlite3.Connection, job_id: int) -> bool:
     return cursor.rowcount == 1
 
 
-DEFAULT_SETTINGS: dict[str, float] = {"max_steam_score": 3, "min_backloggd_rating": 2.0}
+# 0 switches a warning off. The Backloggd rating costs a page load per game, so it is opt-in.
+DEFAULT_SETTINGS: dict[str, float] = {
+    "max_steam_score": 4,  # Mostly Negative or worse
+    "warn_early_access": 1,
+    "min_backloggd_rating": 0,
+}
 
 
 def get_settings(conn: sqlite3.Connection) -> dict[str, float]:
