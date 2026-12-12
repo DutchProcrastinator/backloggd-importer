@@ -25,10 +25,11 @@ class FakeIGDB:
 class FakeBrowser:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.blocked_by = ""
 
-    async def set_status(self, url: str, status: str) -> bool:
+    async def set_status(self, url: str, status: str, unless: tuple[str, ...] = ()) -> bool | str:
         self.calls.append((url, status))
-        return True
+        return self.blocked_by if self.blocked_by in unless else True
 
     async def add_to_list(self, url: str, list_name: str) -> bool:
         self.calls.append((url, f"list:{list_name}"))
@@ -66,6 +67,24 @@ def test_list_is_added_with_or_without_a_status(
     asyncio.run(worker.process_next(conn, *steps))
     conn.close()
     assert [action for _, action in browser.calls] == expected
+
+
+@pytest.mark.parametrize(("only_new", "note"), [(True, "already Played"), (False, None)])
+def test_only_new_leaves_a_played_game_alone_but_still_lists_it(
+    db_path: Path, only_new: bool, note: str | None
+) -> None:
+    conn = queue.connect(db_path)
+    queue.enqueue_games(conn, [("steam:1", None)], "Backlog", "Test", only_new=only_new)
+    browser = FakeBrowser()
+    browser.blocked_by = "Played"
+    found = Lookup(GameMatch(name="Hades", slug="hades--1"))
+    steps = worker.make_import_handlers(FakeIGDB(found), browser)  # type: ignore[arg-type]
+    asyncio.run(worker.process_next(conn, *steps))
+    job = queue.list_jobs(conn)[0]
+    conn.close()
+    assert job["status"] == "done"
+    assert (job["error"] or "").startswith(note) if note else job["error"] is None
+    assert [action for _, action in browser.calls] == ["Backlog", "list:Test"]
 
 
 def test_unsure_match_waits_for_input_with_candidates(db_path: Path) -> None:

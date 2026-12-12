@@ -177,7 +177,7 @@ export function App() {
         </div>
       </form>
 
-      <SteamImport status={playStatus} listName={listName.trim()} onImported={() => void refresh()} />
+      <SteamImport onImported={() => void refresh()} />
 
       {[loadError, actionError].filter(Boolean).map((message) => (
         <p key={message} role="alert" className="text-red-700 dark:text-red-400">

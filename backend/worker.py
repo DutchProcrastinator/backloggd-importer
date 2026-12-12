@@ -33,7 +33,8 @@ class Outcome(Enum):
 
 
 Resolver = Callable[[str], Awaitable[Lookup]]
-Syncer = Callable[[str, str, str | None], Awaitable[None]]
+# (slug, play_status, list_name, only_new) -> a note to show on the finished job, if any
+Syncer = Callable[[str, str, str | None, bool], Awaitable[str | None]]
 
 
 async def process_next(
@@ -57,7 +58,9 @@ async def process_next(
         if not online:
             queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
             return Outcome.PROCESSED
-        await sync(str(slug), str(row["play_status"]), row["list_name"])
+        note = await sync(
+            str(slug), str(row["play_status"]), row["list_name"], bool(row["only_new"])
+        )
     except BackloggdOfflineError as exc:
         log.warning("job %s waits, Backloggd is unreachable: %s", job_id, _first_line(exc))
         queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
@@ -66,7 +69,7 @@ async def process_next(
         log.exception("job %s failed: %s", job_id, title)
         queue.set_status(conn, job_id, "failed", _first_line(exc))
     else:
-        queue.set_status(conn, job_id, "done")
+        queue.set_status(conn, job_id, "done", note)
     return Outcome.PROCESSED
 
 
@@ -109,14 +112,21 @@ def make_import_handlers(
 ) -> tuple[Resolver, Syncer]:
     """Build the real steps: title -> IGDB match, and slug -> status and list on Backloggd."""
 
-    async def sync(slug: str, play_status: str, list_name: str | None) -> None:
+    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> str | None:
         url = BACKLOGGD_GAME_URL.format(slug=slug)
+        note = None
         if play_status:
-            changed = await browser.set_status(url, play_status)
-            log.info("%s %s on %s", play_status, "set" if changed else "already set", url)
+            unless = ("Played", "Playing") if only_new else ()
+            changed = await browser.set_status(url, play_status, unless)
+            if isinstance(changed, str):
+                note = f"already {changed}, not added to {play_status}"
+                log.info("%s on %s", note, url)
+            else:
+                log.info("%s %s on %s", play_status, "set" if changed else "already set", url)
         if list_name:
             added = await browser.add_to_list(url, list_name)
             log.info("%s %s list %r", url, "added to" if added else "already on", list_name)
+        return note
 
     return igdb_client.find_game, sync
 

@@ -51,15 +51,20 @@ const post = <T>(path: string, body: unknown): Promise<T> =>
 export const previewSteam = (profile: string, source: SteamSource): Promise<{ games: SteamGame[] }> =>
   post("/api/steam/preview", { profile, source });
 
+export const readSteamLinks = (text: string): Promise<{ games: SteamGame[]; packages: number }> =>
+  post("/api/steam/links", { text });
+
 export const importSteam = (
   games: SteamGame[],
   status: PlayStatus | "",
   listName: string,
+  onlyNew: boolean,
 ): Promise<{ added: number; skipped: number }> =>
   post("/api/steam/import", {
     games: games.map(({ appid, name }) => ({ appid, name })),
     status: status || null,
     list_name: listName || null,
+    only_new: onlyNew,
   });
 
 export const listJobs = (): Promise<Job[]> => request<Job[]>("/api/jobs");

@@ -14,7 +14,13 @@ from fastapi.testclient import TestClient
 from backend import queue
 from backend.app import app, get_igdb, get_steam
 from backend.igdb import IGDBClient
-from backend.steam import SteamClient, SteamError, SteamGame
+from backend.steam import (
+    SteamClient,
+    SteamError,
+    SteamGame,
+    count_package_links,
+    linked_app_ids,
+)
 
 STEAM_ID = "76561197960287930"
 KEY = "secret-key"
@@ -140,3 +146,24 @@ def test_old_jobs_needing_the_user_stay_listed(db_path: Path) -> None:
     queue.set_needs_input(conn, first, [], "no IGDB match")
     assert [j["title"] for j in queue.list_jobs(conn, limit=1)] == ["c", "a"]
     conn.close()
+
+
+PAGE = """
+<a href="https://store.steampowered.com/app/1/Hades/">Hades</a>
+<a href="http://store.steampowered.com/agecheck/app/2">Mature</a>
+<a href="https://steamcommunity.com/app/1">same game again</a>
+<img src="https://cdn.cloudflare.steamstatic.com/steam/apps/99/header.jpg">
+<a href="https://store.steampowered.com/sub/77/">a package</a> s.team/a/3
+"""
+
+
+def test_links_are_read_from_a_page_in_order_without_repeats() -> None:
+    assert linked_app_ids(PAGE) == [1, 2, 3]
+    assert count_package_links(PAGE) == 1
+
+
+def test_links_endpoint_names_games_and_queues_nothing(steam_api: TestClient) -> None:
+    body = steam_api.post("/api/steam/links", json={"text": PAGE}).json()
+    assert [(g["appid"], g["name"]) for g in body["games"]] == [(1, "Hades"), (2, None), (3, None)]
+    assert body["packages"] == 1
+    assert steam_api.get("/api/jobs").json() == []

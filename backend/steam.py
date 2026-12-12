@@ -18,6 +18,11 @@ PROFILE_URL = re.compile(
     r"(?:https?://)?steamcommunity\.com/(profiles|id)/([^/?#\s]+)/?(?:[?#]\S*)?", re.IGNORECASE
 )
 VANITY_NAME = re.compile(r"[A-Za-z0-9_-]{2,32}")
+APP_LINK = re.compile(
+    r"(?:(?:store\.steampowered|steamcommunity)\.com/(?:agecheck/)?app|s\.team/a)/(\d+)",
+    re.IGNORECASE,
+)
+PACKAGE_LINK = re.compile(r"store\.steampowered\.com/(?:sub|bundle)/(\d+)", re.IGNORECASE)
 
 
 class SteamError(Exception):
@@ -29,6 +34,16 @@ class SteamGame:
     appid: int
     name: str | None = None
     playtime_minutes: int | None = None
+
+
+def linked_app_ids(text: str) -> list[int]:
+    """App IDs of every Steam game link in a page's HTML or text, in order, without repeats."""
+    return list(dict.fromkeys(int(i) for i in APP_LINK.findall(text) if int(i)))
+
+
+def count_package_links(text: str) -> int:
+    """Links to Steam packages and bundles, which name no single game."""
+    return len(set(PACKAGE_LINK.findall(text)))
 
 
 class SteamClient:

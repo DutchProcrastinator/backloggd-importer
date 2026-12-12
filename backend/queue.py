@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     candidates TEXT,
     list_name TEXT,
     name TEXT,
+    only_new INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -43,6 +44,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
     if "play_status" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
+        conn.commit()
+    if "only_new" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN only_new INTEGER NOT NULL DEFAULT 0")
         conn.commit()
     for column in ("error", "slug", "candidates", "list_name", "name"):
         if column not in columns:
@@ -67,23 +71,26 @@ def enqueue_games(
     games: list[tuple[str, str | None]],
     play_status: str,
     list_name: str | None = None,
+    *,
+    only_new: bool = False,
 ) -> int:
     """Insert (title, display name) jobs in one transaction. Return how many were new.
 
     A game already queued with the same status and list is skipped, so importing a
-    library again adds only what was bought since.
+    library again adds only what was bought since. `only_new` leaves the status alone
+    on games already marked Played or Playing.
     """
     added = 0
     with conn:
         for title, name in games:
             added += conn.execute(
                 """
-                INSERT INTO jobs (title, name, play_status, list_name)
-                SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+                INSERT INTO jobs (title, name, play_status, list_name, only_new)
+                SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (
                     SELECT 1 FROM jobs WHERE title = ?1 AND play_status = ?3 AND list_name IS ?4
                 )
                 """,
-                (title, name, play_status, list_name),
+                (title, name, play_status, list_name, only_new),
             ).rowcount
     return added
 
@@ -100,7 +107,7 @@ def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlit
             SELECT id FROM jobs WHERE status = 'pending' OR (status = 'ready' AND ?)
             ORDER BY id LIMIT 1
         )
-        RETURNING id, title, play_status, list_name, slug
+        RETURNING id, title, play_status, list_name, slug, only_new
         """,
         (include_ready,),
     ).fetchone()

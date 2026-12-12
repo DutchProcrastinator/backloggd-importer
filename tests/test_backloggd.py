@@ -31,8 +31,14 @@ def _page(active: str) -> str:
 
 
 def _run(
-    tmp_path: Path, status: str, *, active: str = "", confirm: bool = True, down: str = ""
-) -> tuple[bool, list[str]]:
+    tmp_path: Path,
+    status: str,
+    *,
+    active: str = "",
+    confirm: bool = True,
+    down: str = "",
+    unless: tuple[str, ...] = (),
+) -> tuple[bool | str, list[str]]:
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"cookies": [], "origins": []}))
     posts: list[str] = []
@@ -48,11 +54,11 @@ def _run(
         else:
             await route.fulfill(content_type="text/html", body=_page(active))
 
-    async def main() -> bool:
+    async def main() -> bool | str:
         async with BackloggdBrowser(state_file=state) as browser:
             assert browser._context is not None
             await browser._context.route("**/*", serve)
-            return await browser.set_status(URL, status)
+            return await browser.set_status(URL, status, unless)
 
     return asyncio.run(main()), posts
 
@@ -66,6 +72,12 @@ def test_clicks_the_button_for_the_requested_status(tmp_path: Path) -> None:
 def test_active_status_is_not_clicked_again(tmp_path: Path) -> None:
     changed, posts = _run(tmp_path, "Wishlist", active="wishlist")
     assert changed is False
+    assert posts == []
+
+
+def test_nothing_is_clicked_when_a_blocking_status_is_set(tmp_path: Path) -> None:
+    changed, posts = _run(tmp_path, "Backlog", active="played", unless=("Played", "Playing"))
+    assert changed == "Played"
     assert posts == []
 
 

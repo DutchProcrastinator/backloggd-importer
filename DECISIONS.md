@@ -44,3 +44,5 @@
 - [2026-12-12] Steam games are queued as `steam:<appid>` with a separate display `name` — matching stays exact by ID and the queue stays readable.
 - [2026-12-12] Wishlist names come from a batched IGDB external-games query — Steam's wishlist reply has only app IDs.
 - [2026-12-12] A Steam import skips games already queued with the same status and list; the job list also keeps every job needing the user, however old — so large and repeated imports stay usable.
+- [2026-12-12] Web pages are imported by pasting or opening a saved copy, parsed for Steam app links — lestrades.com serves a bot check to automated clients, and the app does not get around it.
+- [2026-12-12] "Only new" leaves the Backlog flag off games marked Played or Playing (wishlisted games are still added) — a bundle often repeats games already played.

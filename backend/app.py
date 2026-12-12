@@ -18,7 +18,12 @@ from pydantic import BaseModel, Field, model_validator
 from backend import queue
 from backend.config import load_env
 from backend.igdb import IGDBClient
-from backend.steam import SteamClient, SteamError
+from backend.steam import (
+    SteamClient,
+    SteamError,
+    count_package_links,
+    linked_app_ids,
+)
 
 app = FastAPI(title="Backloggd Importer")
 log = logging.getLogger(__name__)
@@ -50,6 +55,11 @@ class SteamGameIn(BaseModel):
 
 class SteamImportIn(Target):
     games: list[SteamGameIn] = Field(min_length=1, max_length=20000)
+    only_new: bool = False
+
+
+class LinksIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5_000_000)
 
 
 class SteamPreviewIn(BaseModel):
@@ -140,14 +150,31 @@ async def steam_preview(
             games = await steam.wishlist(steam_id)
     except SteamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
-    names: dict[int, str] = {}
-    unnamed = [g.appid for g in games if not g.name]
-    if unnamed and igdb is not None:
-        try:
-            names = await igdb.names_by_steam_ids(unnamed)
-        except httpx.HTTPError:
-            log.warning("could not look up wishlist names in IGDB")
+    names = await _names([g.appid for g in games if not g.name], igdb)
     return {"games": [{**asdict(g), "name": g.name or names.get(g.appid)} for g in games]}
+
+
+async def _names(app_ids: list[int], igdb: IGDBClient | None) -> dict[int, str]:
+    """Display names from IGDB. A game without one is still importable by its ID."""
+    if not app_ids or igdb is None:
+        return {}
+    try:
+        return await igdb.names_by_steam_ids(app_ids)
+    except httpx.HTTPError:
+        log.warning("could not look up game names in IGDB")
+        return {}
+
+
+@app.post("/api/steam/links")
+async def steam_links(
+    body: LinksIn,
+    igdb: Annotated[IGDBClient | None, Depends(get_igdb)],
+) -> dict[str, Any]:
+    """List the Steam games linked from a pasted or saved web page. Nothing is queued."""
+    app_ids = linked_app_ids(body.text)
+    names = await _names(app_ids, igdb)
+    games = [{"appid": i, "name": names.get(i), "playtime_minutes": None} for i in app_ids]
+    return {"games": games, "packages": count_package_links(body.text)}
 
 
 @app.post("/api/steam/import", status_code=201)
@@ -157,7 +184,9 @@ def steam_import(
 ) -> dict[str, int]:
     """Queue the chosen Steam games, matched later by app ID."""
     games = [(f"steam:{g.appid}", g.name) for g in body.games]
-    added = queue.enqueue_games(conn, games, body.status or "", body.list_name)
+    added = queue.enqueue_games(
+        conn, games, body.status or "", body.list_name, only_new=body.only_new
+    )
     return {"added": added, "skipped": len(games) - added}
 
 

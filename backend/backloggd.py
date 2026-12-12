@@ -18,6 +18,7 @@ from typing import Final, Self
 from playwright.async_api import (
     Browser,
     BrowserContext,
+    Locator,
     Page,
     Playwright,
     Response,
@@ -67,21 +68,22 @@ class BackloggdBrowser:
         if self._pw is not None:
             await self._pw.stop()
 
-    async def set_status(self, url: str, status: str) -> bool:
+    async def set_status(self, url: str, status: str, unless: tuple[str, ...] = ()) -> bool | str:
         """Set a status on the game page. Return False if it was already set.
+
+        If a status in `unless` is set, nothing is clicked and its name is returned.
 
         The click is confirmed by the server's JSON reply to the `/log/` request.
         """
         if status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {status!r}")
         async with self._game_page(url, f"set {status!r}") as page:
-            # The page holds hidden mobile copies of each button; only the visible one works.
-            container = page.locator(
-                f".{status.lower()}-btn-container:has(p.log-status-btn-label):visible"
-            ).first
-            classes = await container.get_attribute("class") or ""
-            if ACTIVE_CLASS in classes.split():
+            if await _is_active(page, status):
                 return False
+            for other in unless:
+                if await _is_active(page, other):
+                    return other
+            container = _status_button(page, status)
             async with page.expect_response(_is_log_post, timeout=15_000) as reply:
                 await container.locator("button.btn-play").click()
             response = await reply.value
@@ -145,6 +147,18 @@ class BackloggdBrowser:
             ) from exc
         finally:
             await page.close()
+
+
+def _status_button(page: Page, status: str) -> Locator:
+    # The page holds hidden mobile copies of each button; only the visible one works.
+    return page.locator(
+        f".{status.lower()}-btn-container:has(p.log-status-btn-label):visible"
+    ).first
+
+
+async def _is_active(page: Page, status: str) -> bool:
+    classes = await _status_button(page, status).get_attribute("class") or ""
+    return ACTIVE_CLASS in classes.split()
 
 
 def _raise_if_server_error(response: Response) -> None:

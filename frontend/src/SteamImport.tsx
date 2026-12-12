@@ -1,18 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { type FormEvent, useState } from "react";
-import { importSteam, previewSteam, type PlayStatus, type SteamGame, type SteamSource } from "./api";
+import { type ChangeEvent, type ClipboardEvent, type FormEvent, useState } from "react";
+import {
+  importSteam,
+  PLAY_STATUSES,
+  previewSteam,
+  type PlayStatus,
+  readSteamLinks,
+  type SteamGame,
+  type SteamSource,
+} from "./api";
 import { FIELD } from "./styles";
 
 interface Props {
-  status: PlayStatus | "";
-  listName: string;
   onImported: () => void;
 }
 
-/** Fetch a Steam library or wishlist, choose games, then queue them. */
-export function SteamImport({ status, listName, onImported }: Props) {
+type Source = "page" | SteamSource;
+
+/** Read games from a web page, Steam library or wishlist, choose some, then queue them. */
+export function SteamImport({ onImported }: Props) {
   const [profile, setProfile] = useState("");
-  const [source, setSource] = useState<SteamSource>("library");
+  const [source, setSource] = useState<Source>("page");
+  const [status, setStatus] = useState<PlayStatus | "">("Backlog");
+  const [list, setList] = useState("");
+  const [onlyNew, setOnlyNew] = useState(true);
+  const listName = list.trim();
+  const skipsPlayed = status === "Backlog" && onlyNew;
   const [games, setGames] = useState<SteamGame[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -29,8 +42,36 @@ export function SteamImport({ status, listName, onImported }: Props) {
     setBusy(false);
   }
 
+  function readPage(text: string) {
+    void run(async () => {
+      setGames([]);
+      const { games: found, packages } = await readSteamLinks(text);
+      setGames(found);
+      setSelected(new Set(found.map((g) => g.appid)));
+      setMessage(
+        `${found.length} Steam games found.` +
+          (packages ? ` ${packages} package or bundle links were left out.` : ""),
+      );
+    });
+  }
+
+  function paste(event: ClipboardEvent) {
+    event.preventDefault();
+    // A copied web page keeps its links in the HTML flavour; plain text loses them.
+    readPage(
+      event.clipboardData.getData("text/html") || event.clipboardData.getData("text/plain"),
+    );
+  }
+
+  function openFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void file.text().then(readPage);
+  }
+
   function fetchGames(event: FormEvent) {
     event.preventDefault();
+    if (source === "page") return;
     void run(async () => {
       setGames([]);
       const found = (await previewSteam(profile.trim(), source)).games;
@@ -43,7 +84,7 @@ export function SteamImport({ status, listName, onImported }: Props) {
   function queueSelected() {
     void run(async () => {
       const chosen = games.filter((g) => selected.has(g.appid));
-      const { added, skipped } = await importSteam(chosen, status, listName);
+      const { added, skipped } = await importSteam(chosen, status, listName, skipsPlayed);
       setGames([]);
       setMessage(`Queued ${added} games` + (skipped ? `, ${skipped} were already queued.` : "."));
       onImported();
@@ -62,35 +103,60 @@ export function SteamImport({ status, listName, onImported }: Props) {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-semibold">Import from Steam</h2>
+      <h2 className="text-lg font-semibold">Import Steam games</h2>
       <form onSubmit={fetchGames} className="flex flex-wrap gap-2">
-        <input
-          aria-label="Steam profile"
-          placeholder="Steam profile URL or SteamID"
-          maxLength={200}
-          className={`min-w-0 flex-1 ${FIELD}`}
-          value={profile}
-          onChange={(e) => setProfile(e.target.value)}
-        />
         <select
-          aria-label="Steam source"
+          aria-label="Source"
           className={FIELD}
           value={source}
           onChange={(e) => {
-            setSource(e.target.value as SteamSource);
+            const next = e.target.value as Source;
+            setSource(next);
+            setStatus(next === "wishlist" ? "Wishlist" : "Backlog");
             setGames([]);
+            setMessage("");
           }}
         >
+          <option value="page" className="dark:bg-slate-900">
+            Web page
+          </option>
           <option value="library" className="dark:bg-slate-900">
-            Library
+            Steam library
           </option>
           <option value="wishlist" className="dark:bg-slate-900">
-            Wishlist
+            Steam wishlist
           </option>
         </select>
-        <button type="submit" disabled={busy || !profile.trim()} className="underline">
-          {busy ? "Working…" : "Fetch"}
-        </button>
+        {source === "page" ? (
+          <>
+            <input
+              aria-label="Paste a web page"
+              placeholder="Copy the whole page (Ctrl+A, Ctrl+C), then paste here"
+              className={`min-w-0 flex-1 ${FIELD}`}
+              value=""
+              onChange={() => undefined}
+              onPaste={paste}
+            />
+            <label className="self-center underline">
+              or open a saved page
+              <input type="file" accept=".html,.htm,.txt" className="sr-only" onChange={openFile} />
+            </label>
+          </>
+        ) : (
+          <>
+            <input
+              aria-label="Steam profile"
+              placeholder="Steam profile URL or SteamID"
+              maxLength={200}
+              className={`min-w-0 flex-1 ${FIELD}`}
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+            />
+            <button type="submit" disabled={busy || !profile.trim()} className="underline">
+              {busy ? "Working…" : "Fetch"}
+            </button>
+          </>
+        )}
       </form>
 
       {message && <p role="status">{message}</p>}
@@ -144,6 +210,41 @@ export function SteamImport({ status, listName, onImported }: Props) {
               </li>
             ))}
           </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Status for these games"
+              className={FIELD}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as PlayStatus | "")}
+            >
+              {PLAY_STATUSES.map((s) => (
+                <option key={s} className="dark:bg-slate-900">
+                  {s}
+                </option>
+              ))}
+              <option value="" className="dark:bg-slate-900">
+                No status
+              </option>
+            </select>
+            <input
+              aria-label="List for these games"
+              placeholder="Add to list (optional)"
+              maxLength={200}
+              className={FIELD}
+              value={list}
+              onChange={(e) => setList(e.target.value)}
+            />
+            {status === "Backlog" && (
+              <label className="flex gap-2">
+                <input
+                  type="checkbox"
+                  checked={onlyNew}
+                  onChange={(e) => setOnlyNew(e.target.checked)}
+                />
+                Skip games I've played or am playing
+              </label>
+            )}
+          </div>
           <button
             type="button"
             disabled={busy || selected.size === 0 || (!status && !listName)}
