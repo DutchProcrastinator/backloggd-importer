@@ -4,6 +4,7 @@ import {
   addJob,
   type BannedApp,
   cancelWaiting,
+  getLists,
   clearQueue as clearQueueRequest,
   getSummary,
   type Job,
@@ -54,6 +55,8 @@ export function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [banned, setBanned] = useState<BannedApp[]>([]);
+  // Cached names of the account's Backloggd lists, offered as suggestions.
+  const [listNames, setListNames] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -76,14 +79,16 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [nextJobs, nextBanned, nextSummary] = await Promise.all([
+      const [nextJobs, nextBanned, nextSummary, nextLists] = await Promise.all([
         listJobs(),
         listBanned(),
         getSummary(),
+        getLists(),
       ]);
       setSummary(nextSummary);
       setJobs(nextJobs);
       setBanned(nextBanned);
+      setListNames(nextLists.names);
       setLoadError("");
     } catch {
       setLoadError("Cannot reach the API. Is `python -m backend.app` running?");
@@ -165,6 +170,12 @@ export function App() {
         ))}
       </nav>
 
+      <datalist id="list-names">
+        {listNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+
       {/* Both tabs stay mounted, so switching keeps what was typed or fetched. */}
       <form onSubmit={submit} hidden={tab !== "titles"} className="space-y-2">
         <label htmlFor="titles" className="block">
@@ -201,6 +212,7 @@ export function App() {
             maxLength={200}
             className={FIELD}
             value={listName}
+            list="list-names"
             onChange={(e) => setListName(e.target.value)}
           />
           <button

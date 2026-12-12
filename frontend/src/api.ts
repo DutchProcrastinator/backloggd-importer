@@ -139,6 +139,12 @@ export const cancelWaiting = (): Promise<{ removed: number }> =>
 export const clearQueue = (): Promise<{ removed: number }> =>
   request("/api/jobs/clear", { method: "POST" });
 
+export const getLists = (): Promise<{ names: string[]; fetched_at: string | null }> =>
+  request("/api/lists");
+
+export const requestListRefresh = (): Promise<unknown> =>
+  request("/api/lists/refresh", { method: "POST" });
+
 export const listBanned = (): Promise<BannedApp[]> => request<BannedApp[]>("/api/banned");
 
 export const banApp = (appid: number, name: string | null): Promise<unknown> =>

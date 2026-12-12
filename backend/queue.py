@@ -34,6 +34,14 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL NOT NULL);
+-- Cached names of the account's Backloggd lists. The lists themselves are not stored.
+CREATE TABLE IF NOT EXISTS list_names (name TEXT PRIMARY KEY, position INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS list_cache_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    fetched_at TEXT,
+    attempted_at TEXT,
+    refresh_requested INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS banned_apps (
     appid INTEGER PRIMARY KEY,
     name TEXT,
@@ -317,6 +325,59 @@ def clear(conn: sqlite3.Connection) -> int:
     cursor = conn.execute("DELETE FROM jobs WHERE status IN ('pending', 'ready', 'done')")
     conn.commit()
     return cursor.rowcount
+
+
+LIST_NAMES_MAX_AGE = "-1 day"
+
+
+def cached_list_names(conn: sqlite3.Connection) -> tuple[list[str], str | None]:
+    """The cached list names in Backloggd order, and when they were fetched."""
+    names = [
+        row["name"]
+        for row in conn.execute("SELECT name FROM list_names ORDER BY position")
+    ]
+    row = conn.execute("SELECT fetched_at FROM list_cache_state WHERE id = 1").fetchone()
+    return names, row["fetched_at"] if row else None
+
+
+def request_list_refresh(conn: sqlite3.Connection) -> None:
+    """Ask the worker to fetch the list names at its next chance."""
+    conn.execute(
+        "INSERT INTO list_cache_state (id, refresh_requested) VALUES (1, 1)"
+        " ON CONFLICT (id) DO UPDATE SET refresh_requested = 1"
+    )
+    conn.commit()
+
+
+def lists_due(conn: sqlite3.Connection) -> bool:
+    """True when the names were requested, or not tried in the last day."""
+    row = conn.execute(
+        "SELECT refresh_requested, attempted_at < datetime('now', ?) AS stale,"
+        " attempted_at IS NULL AS never FROM list_cache_state WHERE id = 1",
+        (LIST_NAMES_MAX_AGE,),
+    ).fetchone()
+    if row is None:
+        return True
+    return bool(row["refresh_requested"] or row["stale"] or row["never"])
+
+
+def save_list_names(conn: sqlite3.Connection, names: list[str] | None) -> None:
+    """Store freshly read list names. None records a failed attempt and keeps the old names."""
+    with conn:
+        if names is not None:
+            conn.execute("DELETE FROM list_names")
+            conn.executemany(
+                "INSERT INTO list_names (name, position) VALUES (?, ?)",
+                [(name, i) for i, name in enumerate(names)],
+            )
+        conn.execute(
+            "INSERT INTO list_cache_state (id, fetched_at, attempted_at, refresh_requested)"
+            " VALUES (1, CASE WHEN ? THEN datetime('now') END, datetime('now'), 0)"
+            " ON CONFLICT (id) DO UPDATE SET"
+            " fetched_at = CASE WHEN ? THEN datetime('now') ELSE fetched_at END,"
+            " attempted_at = datetime('now'), refresh_requested = 0",
+            (names is not None, names is not None),
+        )
 
 
 def ban(conn: sqlite3.Connection, app_id: int, name: str | None = None) -> None:

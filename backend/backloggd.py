@@ -29,6 +29,8 @@ from playwright.async_api import Error as PlaywrightError
 
 BASE_URL: Final[str] = "https://www.backloggd.com"
 STATE_FILE: Final[Path] = Path(__file__).resolve().parent.parent / "storage_state.json"
+# A game page whose add-to-list dialog lists the account's lists. Any game page would do.
+LIST_PROBE_URL: Final[str] = f"{BASE_URL}/games/celeste/"
 STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishlist")
 ACTIVE_CLASS: Final[str] = "btn-play-fill"
 # The average in the game page's structured data, out of 5. Absent for unrated games.
@@ -102,6 +104,23 @@ class BackloggdBrowser:
             found = RATING.search(await page.content())
             active = [s for s in STATUSES if await _is_active(page, s)]
             return (float(found.group(1)) if found else None), tuple(active)
+
+    async def list_names(self) -> list[str]:
+        """The names of your lists, read from the add-to-list dialog. Nothing is saved.
+
+        Any game page shows the dialog, so a fixed one is used. The dialog is closed again
+        without ticking anything.
+        """
+        async with self._game_page(LIST_PROBE_URL, "read your list names") as page:
+            await page.locator("#add-to-list:visible").first.click()
+            await page.locator(
+                "#list-container label.list-entry, #list-container a[href$='/lists/']"
+            ).first.wait_for(state="attached", timeout=15_000)
+            names = await page.locator(
+                "#list-container label.list-entry .list-entry-title"
+            ).all_inner_texts()
+            await page.keyboard.press("Escape")
+            return [name.strip() for name in names if name.strip()]
 
     async def add_to_list(self, url: str, list_name: str) -> bool:
         """Add the game to an existing list. Return False if it is already on it.

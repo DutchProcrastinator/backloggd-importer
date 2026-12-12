@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { type FormEvent, useEffect, useState } from "react";
-import { getSettings, saveSettings } from "./api";
+import { getLists, getSettings, requestListRefresh, saveSettings } from "./api";
 import { FIELD } from "./styles";
 
 const STEAM_LEVELS = [
@@ -11,6 +11,52 @@ const STEAM_LEVELS = [
   [4, "Mostly Negative or worse"],
   [5, "Mixed or worse"],
 ] as const;
+
+/** The cached names of your Backloggd lists, used as suggestions. Only names are stored. */
+function ListNames() {
+  const [count, setCount] = useState<number | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+
+  function load() {
+    void getLists().then(
+      (lists) => {
+        setCount(lists.names.length);
+        setFetchedAt(lists.fetched_at);
+      },
+      () => setMessage("Could not load the list names."),
+    );
+  }
+
+  useEffect(load, []);
+
+  async function refresh() {
+    try {
+      await requestListRefresh();
+      setMessage("Asked the worker to re-read them. Keep the worker running; this can take a minute.");
+    } catch {
+      setMessage("Could not ask for a refresh.");
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-lg font-semibold">Backloggd lists</h2>
+      <p>
+        {count === null
+          ? "Loading…"
+          : count === 0
+            ? "No list names cached yet. Run the worker to read them."
+            : `${count} list names cached${fetchedAt ? `, read ${fetchedAt} UTC` : ""}.`}{" "}
+        They are suggested when you type a list name.
+      </p>
+      <button type="button" className="underline" onClick={() => void refresh()}>
+        Refresh list names
+      </button>
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}
 
 /** When to hold a game back and ask before adding it. */
 export function SettingsTab() {
@@ -117,6 +163,7 @@ export function SettingsTab() {
         Save
       </button>
       {message && <p role="status">{message}</p>}
+      <ListNames />
     </form>
   );
 }

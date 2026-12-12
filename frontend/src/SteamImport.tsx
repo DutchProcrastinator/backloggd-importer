@@ -314,6 +314,7 @@ export function SteamImport({ kind, page, onPageRead, onChanged }: Props) {
               maxLength={200}
               className={FIELD}
               value={list}
+              list="list-names"
               onChange={(e) => setList(e.target.value)}
             />
             {status === "Backlog" && (

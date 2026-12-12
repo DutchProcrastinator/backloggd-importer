@@ -18,7 +18,11 @@ from pathlib import Path
 import httpx
 
 from backend import queue
-from backend.backloggd import BackloggdBrowser, BackloggdOfflineError
+from backend.backloggd import (
+    BackloggdBrowser,
+    BackloggdOfflineError,
+    BackloggdSessionError,
+)
 from backend.config import load_env
 from backend.igdb import BACKLOGGD_GAME_URL, IGDBClient, Lookup, steam_app_id
 from backend.steam import StoreItem, low_review, store_items
@@ -119,16 +123,20 @@ async def run_worker(
     offline_seconds: float = 60.0,
     stop: asyncio.Event | None = None,
     check: Check | None = None,
+    refresh_lists: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Drain the queue until `stop` is set. Waits `delay_seconds` between games.
 
     After Backloggd turns out to be unreachable, new jobs are still matched, and
-    syncing is tried again after `offline_seconds`.
+    syncing is tried again after `offline_seconds`. Cached list names are refreshed
+    between games when they are due.
     """
     stop = stop or asyncio.Event()
     loop = asyncio.get_running_loop()
     offline_until = 0.0
     while not stop.is_set():
+        if refresh_lists is not None and queue.lists_due(conn):
+            await refresh_lists()
         online = loop.time() >= offline_until
         outcome = await process_next(conn, resolve, sync, online=online, check=check)
         if outcome is Outcome.OFFLINE:
@@ -245,6 +253,24 @@ def make_import_handlers(
     return resolve, sync
 
 
+def make_list_refresh(
+    conn: sqlite3.Connection, browser: BackloggdBrowser
+) -> Callable[[], Awaitable[None]]:
+    """Read the account's list names into the cache. A failure is logged and retried in a day."""
+
+    async def refresh() -> None:
+        try:
+            names = await browser.list_names()
+        except BackloggdSessionError as exc:
+            log.warning("could not read list names: %s", exc)
+            queue.save_list_names(conn, None)
+            return
+        queue.save_list_names(conn, names)
+        log.info("cached %s list name(s)", len(names))
+
+    return refresh
+
+
 async def main_async(db_path: Path | None = None) -> None:
     """Run the worker: one browser, one IGDB client, drain the queue until interrupted."""
     load_env()
@@ -265,6 +291,7 @@ async def main_async(db_path: Path | None = None) -> None:
                     conn,
                     *make_import_handlers(igdb_client, browser, store),
                     check=make_rating_check(conn, igdb_client, browser, store),
+                    refresh_lists=make_list_refresh(conn, browser),
                 )
     finally:
         conn.close()

@@ -315,6 +315,20 @@ def clear_queue(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[
     return {"removed": queue.clear(conn)}
 
 
+@app.get("/api/lists")
+def get_lists(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, Any]:
+    """The cached names of your Backloggd lists, for suggestions. The worker keeps them fresh."""
+    names, fetched_at = queue.cached_list_names(conn)
+    return {"names": names, "fetched_at": fetched_at}
+
+
+@app.post("/api/lists/refresh", status_code=202)
+def refresh_lists(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, bool]:
+    """Ask the worker to re-read the list names. Needs the worker running."""
+    queue.request_list_refresh(conn)
+    return {"requested": True}
+
+
 @app.get("/api/banned")
 def get_banned(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
     return queue.banned(conn)

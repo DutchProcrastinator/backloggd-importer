@@ -9,11 +9,12 @@
 - Needs attention tab, remove/cancel queued jobs, ban list, Steam names and DLC warnings.
 - Web UI split into "Titles and URLs" and "Steam import" tabs with a shared queue.
 - Queue: Clear queue button (keeps running and stuck games). Web page moved to its own tab; Steam tab is library/wishlist only. Found games link to Steam store pages.
+- List names: the worker reads your Backloggd list names into a cache (names only), suggested in list fields; Settings shows and refreshes them. Live-read 38 names.
 - Fixed: a pasted web page in the titles box now yields its Steam links; games unknown to IGDB (mostly DLC) are left unticked.
 
 ## Current State
-- Uncommitted: clear queue, Web page tab, Steam links (see Completed).
-- Ruff, 91 pytest and `npm run build` passed.
+- Uncommitted: list-name suggestions (cached by the worker; see Completed).
+- Ruff, 96 pytest and `npm run build` passed.
 - Live checks done: Steam library/wishlist fetch and queue, Steam-imported games synced to Backlog, paste import verified on a real bundle (9620), played-game skip verified live.
 - lestrades.com serves a bot check, so it is never fetched directly.
 - Restart a running backend and worker to pick up changes (the database migrates itself).

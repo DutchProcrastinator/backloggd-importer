@@ -57,3 +57,4 @@
 - [2026-12-12] Default Steam threshold is `Mostly Negative` and worse — the user's choice.
 - [2026-12-12] The Backloggd rating check is opt-in; Steam warnings load a game's Backloggd page only when there is something to warn about — keeps imports fast.
 - [2026-12-12] Service status pings each service without credentials and caches for 20 s — no extra Twitch tokens, and open tabs do not hammer the sites.
+- [2026-12-12] List names are read by the worker from the add-to-list dialog on a fixed game page, cached in SQLite once a day or on request, and suggested in the list fields — the API never opens a browser, keeping one Playwright worker, and only names are stored, not list contents.
