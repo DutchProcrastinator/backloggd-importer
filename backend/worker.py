@@ -20,7 +20,8 @@ import httpx
 from backend import queue
 from backend.backloggd import BackloggdBrowser, BackloggdOfflineError
 from backend.config import load_env
-from backend.igdb import BACKLOGGD_GAME_URL, IGDBClient, Lookup
+from backend.igdb import BACKLOGGD_GAME_URL, IGDBClient, Lookup, steam_app_id
+from backend.steam import StoreItem, store_items
 
 log = logging.getLogger(__name__)
 OFFLINE_REASON = "Backloggd unreachable; will retry"
@@ -33,6 +34,7 @@ class Outcome(Enum):
 
 
 Resolver = Callable[[str], Awaitable[Lookup]]
+Store = Callable[[list[int]], Awaitable[dict[int, StoreItem]]]
 # (slug, play_status, list_name, only_new) -> a note to show on the finished job, if any
 Syncer = Callable[[str, str, str | None, bool], Awaitable[str | None]]
 
@@ -50,8 +52,11 @@ async def process_next(
         if slug is None:
             found = await resolve(title)
             if found.match is None:
-                reason = "pick a game or correct the title" if found.candidates else "no IGDB match"
-                queue.set_needs_input(conn, job_id, [asdict(c) for c in found.candidates], reason)
+                reason = found.reason or (
+                    "pick a game or correct the title" if found.candidates else "no IGDB match"
+                )
+                candidates = [asdict(c) for c in found.candidates]
+                queue.set_needs_input(conn, job_id, candidates, reason, found.name)
                 return Outcome.PROCESSED
             slug = found.match.slug
             queue.set_slug(conn, job_id, slug, found.match.name)
@@ -107,10 +112,38 @@ async def run_worker(
             pass
 
 
+async def describe_unlinked(igdb_client: IGDBClient, store: Store, app_id: int) -> Lookup:
+    """For a Steam app IGDB has no link for: its Steam name, a DLC warning and suggestions.
+
+    Nothing is matched automatically: the suggestions come from names alone.
+    """
+    item = (await store([app_id])).get(app_id)
+    if item is None:
+        return Lookup(None, reason="IGDB and the Steam store don't know this app")
+    titles = [item.name]
+    reason = "not linked on IGDB; pick a game or correct the title"
+    if item.is_dlc:
+        parent = None
+        if item.parent_appid:
+            parent = (await store([item.parent_appid])).get(item.parent_appid)
+        if parent:
+            titles.append(parent.name)
+        of = f" for {parent.name}" if parent else ""
+        reason = f"Probably unwanted: Steam lists this as DLC{of}"
+    return Lookup(None, await igdb_client.suggest(titles), name=item.name, reason=reason)
+
+
 def make_import_handlers(
-    igdb_client: IGDBClient, browser: BackloggdBrowser
+    igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store | None = None
 ) -> tuple[Resolver, Syncer]:
     """Build the real steps: title -> IGDB match, and slug -> status and list on Backloggd."""
+
+    async def resolve(title: str) -> Lookup:
+        found = await igdb_client.find_game(title)
+        app_id = steam_app_id(title)
+        if found.match is None and app_id is not None and store is not None:
+            return await describe_unlinked(igdb_client, store, int(app_id))
+        return found
 
     async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> str | None:
         url = BACKLOGGD_GAME_URL.format(slug=slug)
@@ -128,7 +161,7 @@ def make_import_handlers(
             log.info("%s %s list %r", url, "added to" if added else "already on", list_name)
         return note
 
-    return igdb_client.find_game, sync
+    return resolve, sync
 
 
 async def main_async(db_path: Path | None = None) -> None:
@@ -144,7 +177,10 @@ async def main_async(db_path: Path | None = None) -> None:
                 recovered = queue.requeue_running(conn)
                 if recovered:
                     log.info("requeued %s job(s) left running by a previous crash", recovered)
-                await run_worker(conn, *make_import_handlers(igdb_client, browser))
+                handlers = make_import_handlers(
+                    igdb_client, browser, lambda ids: store_items(http, ids)
+                )
+                await run_worker(conn, *handlers)
     finally:
         conn.close()
 

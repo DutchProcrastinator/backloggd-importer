@@ -2,13 +2,16 @@
 import { type ClipboardEvent, type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addJob,
+  type BannedApp,
+  cancelWaiting,
   type Job,
+  listBanned,
   listJobs,
   PLAY_STATUSES,
   type PlayStatus,
-  resolveJob,
-  retryJob,
+  removeJob,
 } from "./api";
+import { Attention } from "./Attention";
 import { pastedPage } from "./pastedPage";
 import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
@@ -17,6 +20,7 @@ const POLL_MS = 3000;
 const TABS = [
   ["titles", "Titles and URLs"],
   ["steam", "Steam import"],
+  ["attention", "Needs attention"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 const STATE_COLOR: Record<Job["status"], string> = {
@@ -28,58 +32,13 @@ const STATE_COLOR: Record<Job["status"], string> = {
   failed: "text-red-700 dark:text-red-400",
 };
 
-interface ReviewProps {
-  job: Job;
-  onAnswer: (answer: { slug: string } | { title: string }) => void;
-}
-
-/** Lets the user pick the right game, or type a better title, for an unmatched job. */
-function Review({ job, onAnswer }: ReviewProps) {
-  const [title, setTitle] = useState(job.name ?? job.title);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (title.trim()) onAnswer({ title: title.trim() });
-  }
-
-  return (
-    <div className="mt-2 space-y-2">
-      {job.candidates.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {job.candidates.map((c) => (
-            <button
-              key={c.slug}
-              type="button"
-              className={FIELD}
-              onClick={() => onAnswer({ slug: c.slug })}
-            >
-              {c.name}
-              {c.year !== null && ` (${c.year})`}
-            </button>
-          ))}
-        </div>
-      )}
-      <form onSubmit={submit} className="flex gap-2">
-        <input
-          aria-label={`Corrected title or Steam URL for ${job.name ?? job.title}`}
-          className={`min-w-0 flex-1 ${FIELD}`}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <button type="submit" className="underline">
-          Search again
-        </button>
-      </form>
-    </div>
-  );
-}
-
 export function App() {
   const [tab, setTab] = useState<Tab>("titles");
   const [text, setText] = useState("");
   const [playStatus, setPlayStatus] = useState<PlayStatus | "">("Played");
   const [listName, setListName] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [banned, setBanned] = useState<BannedApp[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -96,7 +55,9 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      setJobs(await listJobs());
+      const [nextJobs, nextBanned] = await Promise.all([listJobs(), listBanned()]);
+      setJobs(nextJobs);
+      setBanned(nextBanned);
       setLoadError("");
     } catch {
       setLoadError("Cannot reach the API. Is `python -m backend.app` running?");
@@ -144,6 +105,15 @@ export function App() {
     await refresh();
   }
 
+  const stuck = jobs.filter((job) => job.status === "needs_input" || job.status === "failed");
+  const queued = jobs.filter((job) => !stuck.includes(job));
+
+  function cancelAll() {
+    if (window.confirm("Remove every game that is still waiting to be imported?")) {
+      void act(cancelWaiting(), "Could not cancel the waiting games.");
+    }
+  }
+
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-4">
       <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
@@ -160,6 +130,7 @@ export function App() {
             onClick={() => setTab(id)}
           >
             {label}
+            {id === "attention" && stuck.length > 0 && ` (${stuck.length})`}
           </button>
         ))}
       </nav>
@@ -216,7 +187,7 @@ export function App() {
         <SteamImport
           page={page}
           onPageRead={() => setPage("")}
-          onImported={() => void refresh()}
+          onChanged={() => void refresh()}
         />
       </div>
 
@@ -226,41 +197,50 @@ export function App() {
         </p>
       ))}
 
-      <h2 className="text-lg font-semibold">Queue</h2>
+      <div hidden={tab !== "attention"}>
+        <Attention jobs={stuck} banned={banned} act={(request, failure) => void act(request, failure)} />
+      </div>
 
-      {jobs.length === 0 ? (
-        <p className="text-slate-500">The queue is empty.</p>
-      ) : (
-        <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-          {jobs.map((job) => (
-            <li key={job.id} className="flex items-start gap-3 py-2">
-              <div className="min-w-0 flex-1 break-words">
-                {job.name ?? job.title}
-                <span className="ml-2 text-sm text-slate-500">
-                  {[job.play_status, job.list_name && `list: ${job.list_name}`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
-                {job.status === "needs_input" && (
-                  <Review
-                    job={job}
-                    onAnswer={(answer) =>
-                      void act(resolveJob(job.id, answer), "Could not update that job.")
-                    }
-                  />
+      <div hidden={tab === "attention"} className="space-y-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-semibold">Queue</h2>
+          {queued.some((job) => job.status === "pending" || job.status === "ready") && (
+            <button type="button" className="underline" onClick={cancelAll}>
+              Cancel all waiting
+            </button>
+          )}
+        </div>
+
+        {queued.length === 0 ? (
+          <p className="text-slate-500">The queue is empty.</p>
+        ) : (
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+            {queued.map((job) => (
+              <li key={job.id} className="flex items-start gap-3 py-2">
+                <div className="min-w-0 flex-1 break-words">
+                  {job.name ?? job.title}
+                  <span className="ml-2 text-sm text-slate-500">
+                    {[job.play_status, job.list_name && `list: ${job.list_name}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
+                </div>
+                <span className={STATE_COLOR[job.status]}>{job.status.replace("_", " ")}</span>
+                {job.status !== "running" && (
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void act(removeJob(job.id), "Could not remove that job.")}
+                  >
+                    Remove
+                  </button>
                 )}
-              </div>
-              <span className={STATE_COLOR[job.status]}>{job.status.replace("_", " ")}</span>
-              {job.status === "failed" && (
-                <button type="button" className="underline" onClick={() => void act(retryJob(job.id), "Could not retry that job.")}>
-                  Retry
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </main>
   );
 }

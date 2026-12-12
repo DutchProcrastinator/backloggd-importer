@@ -68,6 +68,9 @@ class Lookup:
 
     match: GameMatch | None
     candidates: tuple[GameMatch, ...] = ()
+    # Set when there is no match: what to call the job, and why the user is asked.
+    name: str | None = None
+    reason: str | None = None
 
 
 def _game(row: dict[str, Any]) -> GameMatch:
@@ -139,14 +142,33 @@ class IGDBClient:
         app_id = steam_app_id(title)
         if app_id is not None:
             return Lookup(await self.find_by_steam_id(app_id))
-        query = (
-            f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 5;'
-        )
-        results = await self._query(GAMES_URL, query)
+        results = await self._search(title)
         match = pick_match(title, results)
         if match is not None:
             return Lookup(match)
         return Lookup(None, tuple(_game(r) for r in results if r.get("name") and r.get("slug")))
+
+    async def _search(self, title: str) -> list[dict[str, Any]]:
+        query = (
+            f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 5;'
+        )
+        return await self._query(GAMES_URL, query)
+
+    async def suggest(self, titles: list[str], limit: int = 8) -> tuple[GameMatch, ...]:
+        """Games that might be meant by any of `titles`, best guesses first.
+
+        A name with a subtitle ("Game - Extra Pack") is also searched without it.
+        """
+        queries: list[str] = []
+        for title in titles:
+            clean = re.sub(r"[™®©]", "", title).strip()
+            queries += [clean, re.split(r":| [-–—] ", clean)[0].strip()]
+        found: dict[str, GameMatch] = {}
+        for query in dict.fromkeys(q for q in queries if q):
+            for row in await self._search(query):
+                if row.get("name") and row.get("slug"):
+                    found.setdefault(row["slug"], _game(row))
+        return tuple(found.values())[:limit]
 
     async def find_by_steam_id(self, app_id: str) -> GameMatch | None:
         """Look up the game IGDB links to a Steam app ID."""

@@ -12,6 +12,7 @@ import pytest
 from backend import queue, worker
 from backend.config import load_env
 from backend.igdb import GameMatch, Lookup
+from backend.steam import StoreItem
 
 
 class FakeIGDB:
@@ -99,6 +100,27 @@ def test_unsure_match_waits_for_input_with_candidates(db_path: Path) -> None:
 def test_no_results_waits_for_a_corrected_title(db_path: Path) -> None:
     jobs = _process(db_path, Lookup(None), FakeBrowser())
     assert (jobs[0]["status"], jobs[0]["error"]) == ("needs_input", "no IGDB match")
+
+
+def test_unlinked_steam_dlc_gets_its_name_a_warning_and_suggestions(db_path: Path) -> None:
+    class Unlinked(FakeIGDB):
+        async def suggest(self, titles: list[str]) -> tuple[GameMatch, ...]:
+            assert titles == ["Hades - Extra Pack", "Hades"]
+            return (GameMatch(name="Hades", slug="hades--1"),)
+
+    async def store(app_ids: list[int]) -> dict[int, StoreItem]:
+        items = {5: StoreItem("Hades - Extra Pack", True, 1), 1: StoreItem("Hades")}
+        return {i: items[i] for i in app_ids if i in items}
+
+    conn = queue.connect(db_path)
+    queue.enqueue(conn, "steam:5")
+    steps = worker.make_import_handlers(Unlinked(Lookup(None)), FakeBrowser(), store)  # type: ignore[arg-type]
+    asyncio.run(worker.process_next(conn, *steps))
+    job = queue.list_jobs(conn)[0]
+    conn.close()
+    assert (job["status"], job["name"]) == ("needs_input", "Hades - Extra Pack")
+    assert job["error"] == "Probably unwanted: Steam lists this as DLC for Hades"
+    assert [c["slug"] for c in job["candidates"]] == ["hades--1"]
 
 
 def test_load_env_sets_missing_keys_without_overriding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

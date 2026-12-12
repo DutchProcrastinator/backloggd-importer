@@ -23,6 +23,7 @@ from backend.steam import (
     SteamError,
     count_package_links,
     linked_app_ids,
+    store_items,
 )
 
 app = FastAPI(title="Backloggd Importer")
@@ -56,6 +57,11 @@ class SteamGameIn(BaseModel):
 class SteamImportIn(Target):
     games: list[SteamGameIn] = Field(min_length=1, max_length=20000)
     only_new: bool = False
+
+
+class BanIn(BaseModel):
+    appid: int = Field(gt=0)
+    name: str | None = Field(default=None, max_length=300)
 
 
 class LinksIn(BaseModel):
@@ -140,6 +146,8 @@ async def steam_preview(
     body: SteamPreviewIn,
     steam: Annotated[SteamClient, Depends(get_steam)],
     igdb: Annotated[IGDBClient | None, Depends(get_igdb)],
+    http: Annotated[httpx.AsyncClient, Depends(get_http)],
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
 ) -> dict[str, Any]:
     """List a Steam library or wishlist. Nothing is queued."""
     try:
@@ -150,8 +158,23 @@ async def steam_preview(
             games = await steam.wishlist(steam_id)
     except SteamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
-    names = await _names([g.appid for g in games if not g.name], igdb)
-    return {"games": [{**asdict(g), "name": g.name or names.get(g.appid)} for g in games]}
+    hidden = {row["appid"] for row in queue.banned(conn)}
+    shown = [g for g in games if g.appid not in hidden]
+    names = await _names([g.appid for g in shown if not g.name], igdb)
+    missing = [g.appid for g in shown if not g.name and g.appid not in names]
+    store = await store_items(http, missing)
+    listed = []
+    for g in shown:
+        item = store.get(g.appid)
+        listed.append(
+            {
+                **asdict(g),
+                "name": g.name or names.get(g.appid) or (item.name if item else None),
+                "known": g.appid not in missing,
+                "dlc": bool(item and item.is_dlc),
+            }
+        )
+    return {"games": listed, "banned": len(games) - len(shown)}
 
 
 async def _names(app_ids: list[int], igdb: IGDBClient | None) -> dict[int, str]:
@@ -169,12 +192,32 @@ async def _names(app_ids: list[int], igdb: IGDBClient | None) -> dict[int, str]:
 async def steam_links(
     body: LinksIn,
     igdb: Annotated[IGDBClient | None, Depends(get_igdb)],
+    http: Annotated[httpx.AsyncClient, Depends(get_http)],
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
 ) -> dict[str, Any]:
     """List the Steam games linked from a pasted or saved web page. Nothing is queued."""
-    app_ids = linked_app_ids(body.text)
+    linked = linked_app_ids(body.text)
+    hidden = {row["appid"] for row in queue.banned(conn)}
+    app_ids = [i for i in linked if i not in hidden]
     names = await _names(app_ids, igdb)
-    games = [{"appid": i, "name": names.get(i), "playtime_minutes": None} for i in app_ids]
-    return {"games": games, "packages": count_package_links(body.text)}
+    store = await store_items(http, [i for i in app_ids if i not in names])
+    games = []
+    for i in app_ids:
+        item = store.get(i)
+        games.append(
+            {
+                "appid": i,
+                "name": names.get(i) or (item.name if item else None),
+                "playtime_minutes": None,
+                "known": i in names,
+                "dlc": bool(item and item.is_dlc),
+            }
+        )
+    return {
+        "games": games,
+        "packages": count_package_links(body.text),
+        "banned": len(linked) - len(app_ids),
+    }
 
 
 @app.post("/api/steam/import", status_code=201)
@@ -183,7 +226,8 @@ def steam_import(
     conn: Annotated[sqlite3.Connection, Depends(get_conn)],
 ) -> dict[str, int]:
     """Queue the chosen Steam games, matched later by app ID."""
-    games = [(f"steam:{g.appid}", g.name) for g in body.games]
+    hidden = {row["appid"] for row in queue.banned(conn)}
+    games = [(f"steam:{g.appid}", g.name) for g in body.games if g.appid not in hidden]
     added = queue.enqueue_games(
         conn, games, body.status or "", body.list_name, only_new=body.only_new
     )
@@ -221,6 +265,47 @@ def resolve_job(
     if not applied:
         raise HTTPException(status_code=409, detail="job cannot be resolved that way")
     return {"id": job_id, "status": "pending"}
+
+
+@app.delete("/api/jobs/{job_id}")
+def remove_job(
+    job_id: int,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
+    """Drop a job from the queue. Nothing changes on Backloggd."""
+    if not queue.remove(conn, job_id):
+        raise HTTPException(status_code=409, detail="job is being imported or no longer exists")
+    return {"id": job_id}
+
+
+@app.post("/api/jobs/cancel-waiting")
+def cancel_waiting(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+    """Drop all pending and ready jobs, to undo a large mistaken import."""
+    return {"removed": queue.cancel_waiting(conn)}
+
+
+@app.get("/api/banned")
+def get_banned(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
+    return queue.banned(conn)
+
+
+@app.post("/api/banned", status_code=201)
+def ban_app(
+    body: BanIn,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
+    queue.ban(conn, body.appid, body.name)
+    return {"appid": body.appid}
+
+
+@app.delete("/api/banned/{app_id}")
+def unban_app(
+    app_id: int,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
+    if not queue.unban(conn, app_id):
+        raise HTTPException(status_code=404, detail="that app is not banned")
+    return {"appid": app_id}
 
 
 # Mounted last so the API routes take precedence. Present only after `npm run build`.

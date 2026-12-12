@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import {
+  banApp,
   importSteam,
   PLAY_STATUSES,
   previewSteam,
@@ -22,13 +23,13 @@ interface Props {
   /** A web page pasted elsewhere, to read now. Empty when there is none. */
   page: string;
   onPageRead: () => void;
-  onImported: () => void;
+  onChanged: () => void;
 }
 
 type Source = "page" | SteamSource;
 
 /** Read games from a web page, Steam library or wishlist, choose some, then queue them. */
-export function SteamImport({ page, onPageRead, onImported }: Props) {
+export function SteamImport({ page, onPageRead, onChanged }: Props) {
   const [profile, setProfile] = useState("");
   const [source, setSource] = useState<Source>("page");
   const [status, setStatus] = useState<PlayStatus | "">("Backlog");
@@ -56,17 +57,18 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
   function readPage(text: string) {
     void run(async () => {
       setGames([]);
-      const { games: found, packages } = await readSteamLinks(text);
+      const { games: found, packages, banned } = await readSteamLinks(text);
       setGames(found);
-      // IGDB rarely knows DLC, so unnamed entries start unticked. With no names at all,
-      // the lookup itself failed and everything stays ticked.
-      const named = found.filter((g) => g.name !== null);
-      const ticked = named.length ? named : found;
+      // IGDB rarely knows DLC, so unlinked entries start unticked. With none linked at all,
+      // the lookup itself failed and everything but known DLC stays ticked.
+      const linked = found.filter((g) => g.known);
+      const ticked = linked.length ? linked : found.filter((g) => !g.dlc);
       setSelected(new Set(ticked.map((g) => g.appid)));
       const unknown = found.length - ticked.length;
       setMessage(
         `${found.length} Steam games found.` +
           (unknown ? ` ${unknown} unknown to IGDB (often DLC) are unticked.` : "") +
+          (banned ? ` Banned games hidden: ${banned}.` : "") +
           (packages
             ? ` ${packages} package or bundle links were left out; add those by title.`
             : ""),
@@ -104,10 +106,13 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
     if (source === "page") return;
     void run(async () => {
       setGames([]);
-      const found = (await previewSteam(profile.trim(), source)).games;
+      const { games: found, banned } = await previewSteam(profile.trim(), source);
       setGames(found);
       setSelected(new Set());
-      setMessage(`${found.length} games found. Select the ones to queue.`);
+      setMessage(
+        `${found.length} games found. Select the ones to queue.` +
+          (banned ? ` Banned games hidden: ${banned}.` : ""),
+      );
     });
   }
 
@@ -117,7 +122,16 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
       const { added, skipped } = await importSteam(chosen, status, listName, skipsPlayed);
       setGames([]);
       setMessage(`Queued ${added} games` + (skipped ? `, ${skipped} were already queued.` : "."));
-      onImported();
+      onChanged();
+    });
+  }
+
+  function ban(game: SteamGame) {
+    void run(async () => {
+      await banApp(game.appid, game.name);
+      setGames((all) => all.filter((g) => g.appid !== game.appid));
+      setSelected((all) => new Set([...all].filter((id) => id !== game.appid)));
+      onChanged();
     });
   }
 
@@ -220,8 +234,8 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
           </div>
           <ul className={`max-h-72 overflow-y-auto ${FIELD}`}>
             {games.map((g) => (
-              <li key={g.appid}>
-                <label className="flex gap-2">
+              <li key={g.appid} className="flex gap-2">
+                <label className="flex min-w-0 flex-1 gap-2">
                   <input
                     type="checkbox"
                     checked={selected.has(g.appid)}
@@ -229,6 +243,11 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
                   />
                   <span className="min-w-0 flex-1 break-words">
                     {g.name ?? `Steam app ${g.appid}`}
+                    {(g.dlc || !g.known) && (
+                      <span className="ml-2 text-sm text-amber-700 dark:text-amber-400">
+                        {g.dlc ? "DLC" : "not on IGDB"}
+                      </span>
+                    )}
                   </span>
                   {g.playtime_minutes !== null && (
                     <span className="text-sm text-slate-500">
@@ -236,6 +255,15 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
                     </span>
                   )}
                 </label>
+                <button
+                  type="button"
+                  className="text-sm underline"
+                  aria-label={`Ban ${g.name ?? `Steam app ${g.appid}`}`}
+                  disabled={busy}
+                  onClick={() => ban(g)}
+                >
+                  Ban
+                </button>
               </li>
             ))}
           </ul>

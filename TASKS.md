@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-None set. Page import is verified on a real lestrades bundle. Next candidate: cancel/clear queued jobs.
+Testing on the real Backloggd account.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -12,10 +12,10 @@ None set. Page import is verified on a real lestrades bundle. Next candidate: ca
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Queued jobs cannot be cancelled from the UI.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Needs attention tab, remove/cancel queued jobs, ban Steam apps, Steam names and DLC warnings for apps IGDB does not link (81 pytest total).
 - [2026-12-12] Web UI split into two tabs, Titles and URLs and Steam import, sharing one queue.
 - [2026-12-12] Fixed: a web page pasted into the titles box counted every line as a game.
 - [2026-12-12] Import from a pasted or saved web page, with an option to skip played games (76 pytest total).

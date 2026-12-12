@@ -6,6 +6,7 @@ and in httpx error messages.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -22,6 +23,8 @@ APP_LINK = re.compile(
     r"(?:(?:store\.steampowered|steamcommunity)\.com/(?:agecheck/)?app|s\.team/a)/(\d+)",
     re.IGNORECASE,
 )
+STORE_BATCH = 100
+DLC_TYPE = 4  # IStoreBrowseService's item type for downloadable content
 PACKAGE_LINK = re.compile(r"store\.steampowered\.com/(?:sub|bundle)/(\d+)", re.IGNORECASE)
 
 
@@ -34,6 +37,44 @@ class SteamGame:
     appid: int
     name: str | None = None
     playtime_minutes: int | None = None
+
+
+@dataclass(frozen=True)
+class StoreItem:
+    name: str
+    is_dlc: bool = False
+    parent_appid: int | None = None
+
+
+async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, StoreItem]:
+    """What the Steam store calls each app. Needs no API key.
+
+    This only adds detail, so apps the store does not know, or a failed request,
+    are left out rather than raised.
+    """
+    items: dict[int, StoreItem] = {}
+    for start in range(0, len(app_ids), STORE_BATCH):
+        request = {
+            "ids": [{"appid": i} for i in app_ids[start : start + STORE_BATCH]],
+            "context": {"language": "english", "country_code": "US"},
+        }
+        try:
+            resp = await http.get(
+                f"{API}/IStoreBrowseService/GetItems/v1/",
+                params={"input_json": json.dumps(request)},
+            )
+            resp.raise_for_status()
+            rows = resp.json()["response"].get("store_items", [])
+        except (httpx.HTTPError, ValueError, KeyError):
+            break
+        for row in rows:
+            if row.get("success") == 1 and row.get("name") and row.get("appid"):
+                items[int(row["appid"])] = StoreItem(
+                    name=row["name"],
+                    is_dlc=row.get("type") == DLC_TYPE,
+                    parent_appid=(row.get("related_items") or {}).get("parent_appid"),
+                )
+    return items
 
 
 def linked_app_ids(text: str) -> list[int]:

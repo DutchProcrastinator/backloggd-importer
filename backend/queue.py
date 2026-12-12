@@ -11,6 +11,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from backend.igdb import steam_app_id
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "importer.sqlite3"
 
 SCHEMA = """
@@ -25,6 +27,11 @@ CREATE TABLE IF NOT EXISTS jobs (
     list_name TEXT,
     name TEXT,
     only_new INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS banned_apps (
+    appid INTEGER PRIMARY KEY,
+    name TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -142,12 +149,17 @@ def set_slug(
 
 
 def set_needs_input(
-    conn: sqlite3.Connection, job_id: int, candidates: list[dict[str, Any]], reason: str
+    conn: sqlite3.Connection,
+    job_id: int,
+    candidates: list[dict[str, Any]],
+    reason: str,
+    name: str | None = None,
 ) -> None:
     """Park a job until the user picks a candidate or corrects the title."""
     conn.execute(
-        "UPDATE jobs SET status = 'needs_input', candidates = ?, error = ? WHERE id = ?",
-        (json.dumps(candidates), reason, job_id),
+        "UPDATE jobs SET status = 'needs_input', candidates = ?, error = ?,"
+        " name = COALESCE(?, name) WHERE id = ?",
+        (json.dumps(candidates), reason, name, job_id),
     )
     conn.commit()
 
@@ -192,7 +204,53 @@ def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]
         " ORDER BY id DESC",
         (limit,),
     ).fetchall()
-    return [{**dict(row), "candidates": json.loads(row["candidates"] or "[]")} for row in rows]
+    jobs = []
+    for row in rows:
+        app_id = steam_app_id(row["title"])
+        candidates = json.loads(row["candidates"] or "[]")
+        jobs.append({**dict(row), "candidates": candidates, "appid": app_id and int(app_id)})
+    return jobs
+
+
+def remove(conn: sqlite3.Connection, job_id: int) -> bool:
+    """Delete a job. False if it does not exist or the worker is busy with it."""
+    cursor = conn.execute("DELETE FROM jobs WHERE id = ? AND status != 'running'", (job_id,))
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+def cancel_waiting(conn: sqlite3.Connection) -> int:
+    """Delete every job not yet synced that needs nothing from the user. Return the count."""
+    cursor = conn.execute("DELETE FROM jobs WHERE status IN ('pending', 'ready')")
+    conn.commit()
+    return cursor.rowcount
+
+
+def ban(conn: sqlite3.Connection, app_id: int, name: str | None = None) -> None:
+    """Hide a Steam app from future imports and drop its unfinished jobs."""
+    with conn:
+        conn.execute(
+            "INSERT INTO banned_apps (appid, name) VALUES (?, ?)"
+            " ON CONFLICT (appid) DO UPDATE SET name = COALESCE(excluded.name, name)",
+            (app_id, name),
+        )
+        rows = conn.execute(
+            "SELECT id, title FROM jobs WHERE status NOT IN ('running', 'done')"
+        ).fetchall()
+        doomed = [(r["id"],) for r in rows if steam_app_id(r["title"]) == str(app_id)]
+        conn.executemany("DELETE FROM jobs WHERE id = ? AND status != 'running'", doomed)
+
+
+def unban(conn: sqlite3.Connection, app_id: int) -> bool:
+    cursor = conn.execute("DELETE FROM banned_apps WHERE appid = ?", (app_id,))
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+def banned(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Banned Steam apps, newest first."""
+    rows = conn.execute("SELECT appid, name FROM banned_apps ORDER BY created_at DESC, appid")
+    return [dict(row) for row in rows]
 
 
 def retry(conn: sqlite3.Connection, job_id: int) -> bool:

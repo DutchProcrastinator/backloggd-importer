@@ -19,6 +19,8 @@ export interface Job {
   status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
   error: string | null;
   candidates: Candidate[];
+  /** Set when the job was queued by Steam app ID or URL. */
+  appid: number | null;
   created_at: string;
 }
 
@@ -28,6 +30,14 @@ export interface SteamGame {
   appid: number;
   name: string | null;
   playtime_minutes: number | null;
+  /** Whether IGDB links this app ID to a game. */
+  known: boolean;
+  dlc: boolean;
+}
+
+export interface BannedApp {
+  appid: number;
+  name: string | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -48,10 +58,15 @@ const post = <T>(path: string, body: unknown): Promise<T> =>
     body: JSON.stringify(body),
   });
 
-export const previewSteam = (profile: string, source: SteamSource): Promise<{ games: SteamGame[] }> =>
+export const previewSteam = (
+  profile: string,
+  source: SteamSource,
+): Promise<{ games: SteamGame[]; banned: number }> =>
   post("/api/steam/preview", { profile, source });
 
-export const readSteamLinks = (text: string): Promise<{ games: SteamGame[]; packages: number }> =>
+export const readSteamLinks = (
+  text: string,
+): Promise<{ games: SteamGame[]; packages: number; banned: number }> =>
   post("/api/steam/links", { text });
 
 export const importSteam = (
@@ -89,3 +104,17 @@ export const resolveJob = (id: number, answer: { slug: string } | { title: strin
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(answer),
   });
+
+export const removeJob = (id: number): Promise<unknown> =>
+  request(`/api/jobs/${id}`, { method: "DELETE" });
+
+export const cancelWaiting = (): Promise<{ removed: number }> =>
+  request("/api/jobs/cancel-waiting", { method: "POST" });
+
+export const listBanned = (): Promise<BannedApp[]> => request<BannedApp[]>("/api/banned");
+
+export const banApp = (appid: number, name: string | null): Promise<unknown> =>
+  post("/api/banned", { appid, name });
+
+export const unbanApp = (appid: number): Promise<unknown> =>
+  request(`/api/banned/${appid}`, { method: "DELETE" });

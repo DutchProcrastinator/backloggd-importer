@@ -22,12 +22,16 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 4. Log in to Backloggd once with `python scripts/spike_backloggd.py login` to save `storage_state.json`.
 5. Run `python -m backend.app` and, in a second terminal, `python -m backend.worker`. Open http://127.0.0.1:8787.
 
-Paste titles into the web page, pick a status and add them; failed jobs show the reason and can be retried. A title without a confident IGDB match shows as `needs input`: pick one of the suggested games, or type a better title or Steam URL. If Backloggd is unreachable, matched games wait as `ready` while the rest are still matched, and syncing is retried every minute. Or queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is.
+Paste titles into the web page, pick a status and add them; failed jobs show the reason and can be retried. A title without a confident IGDB match waits under **Needs attention** (see below). If Backloggd is unreachable, matched games wait as `ready` while the rest are still matched, and syncing is retried every minute. Or queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is.
 
 The web UI has two tabs that share one queue: **Titles and URLs** for typing games in, and **Steam import**, which reads games from three sources. Nothing is queued until you press Queue.
 
 - **Web page** (for example a lestrades.com bundle): open the page in your browser, press Ctrl+A and Ctrl+C, then paste into the box (a page pasted into the titles box is picked up too and opens the Steam tab). You can also open a page you saved. Every Steam game link is listed; package and bundle links (`/sub/`, `/bundle/`) name no single game and are left out; add those by title. Games IGDB does not know, often DLC, are listed unticked. The app does not download the page itself, because sites such as lestrades block automated visits.
 - **Steam library** or **Steam wishlist**: enter your profile URL or SteamID and press Fetch. This needs `STEAM_API_KEY`, and Steam's privacy settings must allow the list to be read.
+
+Games IGDB does not know are shown with their Steam store name and marked `DLC` or `not on IGDB`.
+
+The **Needs attention** tab holds games that failed or could not be matched. Pick one of the suggested games, type a better title, retry, or **Remove** the game. For Steam apps, **Ban from Steam imports** (also available in the preview list) hides it from future imports; banned apps can be unbanned in the same tab. In the queue, **Remove** drops one game and **Cancel all waiting** drops everything not yet synced. None of these change anything already on Backloggd.
 
 The status defaults to `Backlog`, with games you have played or are playing left out of it. Importing again skips games already queued with the same status and list.
 
