@@ -12,7 +12,7 @@ Phase 0: Playwright spike — prove that a saved Backloggd session can set a gam
 6. [ ] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Status click and save confirmation are not yet verified on the live site (step 4).
+- Status click ran on the live site, but the class check did not change, so Played is not confirmed. Find the real active-state marker (step 4).
 
 ## Recently Completed
 - [2026-12-12] Wrote Phase 0 spike script (`scripts/spike_backloggd.py`); lint clean with ruff; Playwright Chromium installed in `.venv`.

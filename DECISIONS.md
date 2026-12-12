@@ -8,3 +8,4 @@
 - [2026-12-12] Phase 0 selectors are placeholders until verified live — no reliable Backloggd DOM knowledge yet; `dump` subcommand exists to discover them.
 - [2026-12-12] Spike dismisses the Google Funding Choices consent overlay (`.fc-consent-root`) by clicking "Do not consent" if shown — it intercepts clicks on the live site; rejecting is the minimal-consent choice.
 - [2026-12-12] Spike dismisses Backloggd's analytics banner ("Disagree") too, and drops the `networkidle` wait (the page never reaches it). Status success is checked by printing the button class before and after the click, because the class that marks it active is not yet known.
+- [2026-12-12] Class-based check did not change after the click (class stayed `button-link btn-play mx-auto`), so the spike does not confirm the status. Next: find the real active-state marker or verify by screenshot. Clicking an already-active status might toggle it off, so re-run carefully.

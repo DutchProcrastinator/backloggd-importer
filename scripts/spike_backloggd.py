@@ -126,7 +126,9 @@ async def cmd_set_status(url: str, status: str) -> int:
         await browser.close()
         return 1
     await browser.close()
-    print(f"Status set to {status} on {url}")
+    print(
+        f"Clicked {status} on {url}. NOT verified: class did not change; check the page."
+    )
     return 0
 
 
