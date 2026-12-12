@@ -163,6 +163,7 @@ async def _select_status(page: Page, status: str) -> None:
     ).first
     await option.click()
     await asyncio.sleep(2)
+    await page.wait_for_load_state("domcontentloaded")
 
 
 async def cmd_set_status(url: str, status: str) -> int:
