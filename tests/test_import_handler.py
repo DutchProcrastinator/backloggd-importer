@@ -5,19 +5,20 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from backend import queue, worker
-from backend.igdb import GameMatch
+from backend.igdb import GameMatch, Lookup
 
 
 class FakeIGDB:
-    def __init__(self, match: GameMatch | None) -> None:
-        self._match = match
+    def __init__(self, found: Lookup) -> None:
+        self._found = found
 
-    async def find_game(self, title: str) -> GameMatch | None:
-        return self._match
+    async def find_game(self, title: str) -> Lookup:
+        return self._found
 
 
 class FakeBrowser:
@@ -29,30 +30,35 @@ class FakeBrowser:
         return True
 
 
-def test_handler_sets_status_on_resolved_url() -> None:
-    browser = FakeBrowser()
-    match = GameMatch(name="Hades", slug="hades--1")
-    handle = worker.make_import_handler(FakeIGDB(match), browser)  # type: ignore[arg-type]
-    asyncio.run(handle("Hades", "Wishlist"))
-    assert browser.calls == [("https://www.backloggd.com/games/hades--1/", "Wishlist")]
-
-
-def test_handler_raises_when_no_igdb_match() -> None:
-    browser = FakeBrowser()
-    handle = worker.make_import_handler(FakeIGDB(None), browser)  # type: ignore[arg-type]
-    with pytest.raises(LookupError):
-        asyncio.run(handle("Nonexistent", "Played"))
-    assert browser.calls == []
-
-
-def test_unmatched_job_is_marked_failed(db_path: Path) -> None:
+def _process(db_path: Path, found: Lookup, browser: FakeBrowser) -> list[dict[str, Any]]:
     conn = queue.connect(db_path)
-    queue.enqueue(conn, "Nonexistent")
-    handle = worker.make_import_handler(FakeIGDB(None), FakeBrowser())  # type: ignore[arg-type]
-    asyncio.run(worker.process_next(conn, handle))
-    assert queue.count_by_status(conn) == {"failed": 1}
-    assert queue.list_jobs(conn)[0]["error"] == "no IGDB match for 'Nonexistent'"
+    queue.enqueue(conn, "Hades", "Wishlist")
+    steps = worker.make_import_handlers(FakeIGDB(found), browser)  # type: ignore[arg-type]
+    asyncio.run(worker.process_next(conn, *steps))
+    jobs = queue.list_jobs(conn)
     conn.close()
+    return jobs
+
+
+def test_match_sets_status_on_the_game_page(db_path: Path) -> None:
+    browser = FakeBrowser()
+    jobs = _process(db_path, Lookup(GameMatch(name="Hades", slug="hades--1")), browser)
+    assert browser.calls == [("https://www.backloggd.com/games/hades--1/", "Wishlist")]
+    assert jobs[0]["status"] == "done"
+
+
+def test_unsure_match_waits_for_input_with_candidates(db_path: Path) -> None:
+    browser = FakeBrowser()
+    found = Lookup(None, (GameMatch(name="Hades II", slug="hades-ii", year=2025),))
+    jobs = _process(db_path, found, browser)
+    assert browser.calls == []
+    assert jobs[0]["status"] == "needs_input"
+    assert jobs[0]["candidates"] == [{"name": "Hades II", "slug": "hades-ii", "year": 2025}]
+
+
+def test_no_results_waits_for_a_corrected_title(db_path: Path) -> None:
+    jobs = _process(db_path, Lookup(None), FakeBrowser())
+    assert (jobs[0]["status"], jobs[0]["error"]) == ("needs_input", "no IGDB match")
 
 
 def test_load_env_sets_missing_keys_without_overriding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

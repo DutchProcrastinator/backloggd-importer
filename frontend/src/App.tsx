@@ -1,15 +1,71 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { addJob, type Job, listJobs, PLAY_STATUSES, type PlayStatus, retryJob } from "./api";
+import {
+  addJob,
+  type Job,
+  listJobs,
+  PLAY_STATUSES,
+  type PlayStatus,
+  resolveJob,
+  retryJob,
+} from "./api";
 
 const POLL_MS = 3000;
 const FIELD = "rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600";
 const STATE_COLOR: Record<Job["status"], string> = {
   pending: "text-slate-500",
   running: "text-blue-600 dark:text-blue-400",
+  needs_input: "text-amber-700 dark:text-amber-400",
+  ready: "text-slate-500",
   done: "text-green-700 dark:text-green-400",
   failed: "text-red-700 dark:text-red-400",
 };
+
+interface ReviewProps {
+  job: Job;
+  onAnswer: (answer: { slug: string } | { title: string }) => void;
+}
+
+/** Lets the user pick the right game, or type a better title, for an unmatched job. */
+function Review({ job, onAnswer }: ReviewProps) {
+  const [title, setTitle] = useState(job.title);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (title.trim()) onAnswer({ title: title.trim() });
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      {job.candidates.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {job.candidates.map((c) => (
+            <button
+              key={c.slug}
+              type="button"
+              className={FIELD}
+              onClick={() => onAnswer({ slug: c.slug })}
+            >
+              {c.name}
+              {c.year !== null && ` (${c.year})`}
+            </button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={submit} className="flex gap-2">
+        <input
+          aria-label={`Corrected title or Steam URL for ${job.title}`}
+          className={`min-w-0 flex-1 ${FIELD}`}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <button type="submit" className="underline">
+          Search again
+        </button>
+      </form>
+    </div>
+  );
+}
 
 export function App() {
   const [text, setText] = useState("");
@@ -59,12 +115,12 @@ export function App() {
     await refresh();
   }
 
-  async function retry(id: number) {
+  async function act(request: Promise<unknown>, failure: string) {
     setActionError("");
     try {
-      await retryJob(id);
+      await request;
     } catch {
-      setActionError("Could not retry that job.");
+      setActionError(failure);
     }
     await refresh();
   }
@@ -124,10 +180,18 @@ export function App() {
                 {job.title}
                 <span className="ml-2 text-sm text-slate-500">{job.play_status}</span>
                 {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
+                {job.status === "needs_input" && (
+                  <Review
+                    job={job}
+                    onAnswer={(answer) =>
+                      void act(resolveJob(job.id, answer), "Could not update that job.")
+                    }
+                  />
+                )}
               </div>
-              <span className={STATE_COLOR[job.status]}>{job.status}</span>
+              <span className={STATE_COLOR[job.status]}>{job.status.replace("_", " ")}</span>
               {job.status === "failed" && (
-                <button type="button" className="underline" onClick={() => void retry(job.id)}>
+                <button type="button" className="underline" onClick={() => void act(retryJob(job.id), "Could not retry that job.")}>
                   Retry
                 </button>
               )}

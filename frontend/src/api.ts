@@ -3,12 +3,19 @@
 export const PLAY_STATUSES = ["Played", "Playing", "Backlog", "Wishlist"] as const;
 export type PlayStatus = (typeof PLAY_STATUSES)[number];
 
+export interface Candidate {
+  name: string;
+  slug: string;
+  year: number | null;
+}
+
 export interface Job {
   id: number;
   title: string;
   play_status: PlayStatus;
-  status: "pending" | "running" | "done" | "failed";
+  status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
   error: string | null;
+  candidates: Candidate[];
   created_at: string;
 }
 
@@ -29,3 +36,10 @@ export const addJob = (title: string, status: PlayStatus): Promise<unknown> =>
 
 export const retryJob = (id: number): Promise<unknown> =>
   request(`/api/jobs/${id}/retry`, { method: "POST" });
+
+export const resolveJob = (id: number, answer: { slug: string } | { title: string }): Promise<unknown> =>
+  request(`/api/jobs/${id}/resolve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(answer),
+  });

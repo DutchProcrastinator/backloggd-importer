@@ -10,7 +10,11 @@ from pathlib import Path
 import pytest
 from playwright.async_api import Route
 
-from backend.backloggd import BackloggdBrowser, BackloggdSessionError
+from backend.backloggd import (
+    BackloggdBrowser,
+    BackloggdOfflineError,
+    BackloggdSessionError,
+)
 
 URL = "https://www.backloggd.com/games/hades--1/"
 
@@ -26,13 +30,19 @@ def _page(active: str) -> str:
     return f'<html><body><div class="fc-consent-root"></div>{buttons}</body></html>'
 
 
-def _run(tmp_path: Path, status: str, *, active: str = "", confirm: bool = True) -> tuple[bool, list[str]]:
+def _run(
+    tmp_path: Path, status: str, *, active: str = "", confirm: bool = True, down: str = ""
+) -> tuple[bool, list[str]]:
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"cookies": [], "origins": []}))
     posts: list[str] = []
 
     async def serve(route: Route) -> None:
-        if route.request.method == "POST":
+        if down == "unreachable":
+            await route.abort()
+        elif down == "server-error":
+            await route.fulfill(status=503, body="maintenance")
+        elif route.request.method == "POST":
             posts.append(route.request.post_data or "")
             await route.fulfill(json={"action": confirm})
         else:
@@ -67,3 +77,9 @@ def test_unconfirmed_click_raises(tmp_path: Path) -> None:
 def test_unknown_status_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         _run(tmp_path, "Beaten")
+
+
+@pytest.mark.parametrize("down", ["unreachable", "server-error"])
+def test_outage_is_reported_as_offline(tmp_path: Path, down: str) -> None:
+    with pytest.raises(BackloggdOfflineError):
+        _run(tmp_path, "Played", down=down)

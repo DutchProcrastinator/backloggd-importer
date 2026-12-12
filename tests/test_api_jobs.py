@@ -84,3 +84,36 @@ def test_retry_requeues_only_failed_jobs(client: TestClient, db_path: Path) -> N
     assert client.post("/api/jobs/1/retry").status_code == 200
     job = client.get("/api/jobs").json()[0]
     assert (job["status"], job["error"]) == ("pending", None)
+
+
+def _needs_input(db_path: Path) -> None:
+    conn = queue.connect(db_path)
+    queue.enqueue(conn, "Had")
+    queue.set_needs_input(conn, 1, [{"name": "Hades", "slug": "hades--1", "year": 2020}], "pick")
+    conn.close()
+
+
+def test_resolve_with_candidate_queues_the_chosen_game(client: TestClient, db_path: Path) -> None:
+    _needs_input(db_path)
+    assert client.post("/api/jobs/1/resolve", json={"slug": "other"}).status_code == 409
+    assert client.post("/api/jobs/1/resolve", json={"slug": "hades--1"}).status_code == 200
+
+    conn = queue.connect(db_path)
+    row = queue.claim_next(conn)
+    conn.close()
+    assert row is not None and row["slug"] == "hades--1"
+
+
+def test_resolve_with_title_replaces_it(client: TestClient, db_path: Path) -> None:
+    _needs_input(db_path)
+    assert client.post("/api/jobs/1/resolve", json={"title": " Hades "}).status_code == 200
+    job = client.get("/api/jobs").json()[0]
+    assert (job["title"], job["status"], job["candidates"]) == ("Hades", "pending", [])
+    # Already queued, so it cannot be resolved again.
+    assert client.post("/api/jobs/1/resolve", json={"title": "Celeste"}).status_code == 409
+
+
+def test_resolve_requires_exactly_one_answer(client: TestClient, db_path: Path) -> None:
+    _needs_input(db_path)
+    for body in ({}, {"title": "  "}, {"slug": "hades--1", "title": "Hades"}):
+        assert client.post("/api/jobs/1/resolve", json=body).status_code == 422

@@ -1,9 +1,15 @@
-"""SQLite-backed import queue. Stdlib only; one file, created on first use."""
+"""SQLite-backed import queue. Stdlib only; one file, created on first use.
+
+Job states: pending -> running -> done | failed, plus needs_input (no confident IGDB match,
+waiting for the user) and ready (matched, waiting for Backloggd to be reachable).
+"""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "importer.sqlite3"
 
@@ -14,6 +20,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     status TEXT NOT NULL DEFAULT 'pending',
     play_status TEXT NOT NULL DEFAULT 'Played',
     error TEXT,
+    slug TEXT,
+    candidates TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -34,9 +42,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "play_status" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
         conn.commit()
-    if "error" not in columns:
-        conn.execute("ALTER TABLE jobs ADD COLUMN error TEXT")
-        conn.commit()
+    for column in ("error", "slug", "candidates"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
+            conn.commit()
 
 
 def enqueue(conn: sqlite3.Connection, title: str, play_status: str = "Played") -> int:
@@ -48,14 +57,21 @@ def enqueue(conn: sqlite3.Connection, title: str, play_status: str = "Played") -
     return int(cursor.lastrowid or 0)
 
 
-def claim_next(conn: sqlite3.Connection) -> sqlite3.Row | None:
-    """Atomically move the oldest pending job to running and return it (or None)."""
+def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlite3.Row | None:
+    """Atomically move the oldest waiting job to running and return it (or None).
+
+    `include_ready=False` skips matched jobs, for when Backloggd is unreachable.
+    """
     row = conn.execute(
         """
         UPDATE jobs SET status = 'running'
-        WHERE id = (SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1)
-        RETURNING id, title, play_status
-        """
+        WHERE id = (
+            SELECT id FROM jobs WHERE status = 'pending' OR (status = 'ready' AND ?)
+            ORDER BY id LIMIT 1
+        )
+        RETURNING id, title, play_status, slug
+        """,
+        (include_ready,),
     ).fetchone()
     conn.commit()
     return row
@@ -71,17 +87,63 @@ def requeue_running(conn: sqlite3.Connection) -> int:
 def set_status(
     conn: sqlite3.Connection, job_id: int, status: str, error: str | None = None
 ) -> None:
-    """Set a job's status (used by the worker to mark done or failed)."""
+    """Set a job's status (used by the worker to record the outcome)."""
     conn.execute("UPDATE jobs SET status = ?, error = ? WHERE id = ?", (status, error, job_id))
     conn.commit()
 
 
-def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[sqlite3.Row]:
-    """Return the newest jobs first."""
-    return conn.execute(
-        "SELECT id, title, play_status, status, error, created_at FROM jobs ORDER BY id DESC LIMIT ?",
+def set_slug(conn: sqlite3.Connection, job_id: int, slug: str) -> None:
+    """Remember the matched game, so a later attempt does not look it up again."""
+    conn.execute("UPDATE jobs SET slug = ?, candidates = NULL WHERE id = ?", (slug, job_id))
+    conn.commit()
+
+
+def set_needs_input(
+    conn: sqlite3.Connection, job_id: int, candidates: list[dict[str, Any]], reason: str
+) -> None:
+    """Park a job until the user picks a candidate or corrects the title."""
+    conn.execute(
+        "UPDATE jobs SET status = 'needs_input', candidates = ?, error = ? WHERE id = ?",
+        (json.dumps(candidates), reason, job_id),
+    )
+    conn.commit()
+
+
+def choose_candidate(conn: sqlite3.Connection, job_id: int, slug: str) -> bool:
+    """Queue a needs_input job with one of its candidates. False if not applicable."""
+    cursor = conn.execute(
+        """
+        UPDATE jobs SET status = 'pending', slug = ?, candidates = NULL, error = NULL
+        WHERE id = ? AND status = 'needs_input'
+          AND EXISTS (SELECT 1 FROM json_each(jobs.candidates) WHERE value ->> 'slug' = ?)
+        """,
+        (slug, job_id, slug),
+    )
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+def correct_title(conn: sqlite3.Connection, job_id: int, title: str) -> bool:
+    """Replace the title of a needs_input or failed job and queue it. False if not applicable."""
+    cursor = conn.execute(
+        """
+        UPDATE jobs SET status = 'pending', title = ?, slug = NULL, candidates = NULL, error = NULL
+        WHERE id = ? AND status IN ('needs_input', 'failed')
+        """,
+        (title, job_id),
+    )
+    conn.commit()
+    return cursor.rowcount == 1
+
+
+def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]]:
+    """Return the newest jobs first, with `candidates` decoded."""
+    rows = conn.execute(
+        "SELECT id, title, play_status, status, error, candidates, created_at"
+        " FROM jobs ORDER BY id DESC LIMIT ?",
         (limit,),
     ).fetchall()
+    return [{**dict(row), "candidates": json.loads(row["candidates"] or "[]")} for row in rows]
 
 
 def retry(conn: sqlite3.Connection, job_id: int) -> bool:

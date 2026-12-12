@@ -9,6 +9,7 @@ import difflib
 import re
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -31,6 +32,7 @@ STEAM_REFERENCE = re.compile(
 class GameMatch:
     name: str
     slug: str
+    year: int | None = None
 
     @property
     def backloggd_url(self) -> str:
@@ -58,21 +60,35 @@ def steam_app_id(text: str) -> str | None:
     return found.group(1) if found else None
 
 
-def pick_match(title: str, results: list[dict[str, str]]) -> GameMatch | None:
+@dataclass(frozen=True)
+class Lookup:
+    """A confident match, or else the games the user can choose from."""
+
+    match: GameMatch | None
+    candidates: tuple[GameMatch, ...] = ()
+
+
+def _game(row: dict[str, Any]) -> GameMatch:
+    released = row.get("first_release_date")
+    year = None if released is None else datetime.fromtimestamp(released, UTC).year
+    return GameMatch(name=row["name"], slug=row["slug"], year=year)
+
+
+def pick_match(title: str, results: list[dict[str, Any]]) -> GameMatch | None:
     """Pick the IGDB result whose name matches `title`: exact first, then fuzzy."""
     candidates = [r for r in results if r.get("name") and r.get("slug")]
     target = _normalize(title)
     for r in candidates:
         if _normalize(r["name"]) == target:
-            return GameMatch(name=r["name"], slug=r["slug"])
-    best: tuple[float, dict[str, str]] | None = None
+            return _game(r)
+    best: tuple[float, dict[str, Any]] | None = None
     for r in candidates:
         score = difflib.SequenceMatcher(None, target, _normalize(r["name"])).ratio()
         if score >= FUZZY_THRESHOLD and (best is None or score > best[0]):
             best = (score, r)
     if best is None:
         return None
-    return GameMatch(name=best[1]["name"], slug=best[1]["slug"])
+    return _game(best[1])
 
 
 class IGDBClient:
@@ -116,13 +132,19 @@ class IGDBClient:
         results: list[dict[str, Any]] = resp.json()
         return results
 
-    async def find_game(self, title: str) -> GameMatch | None:
-        """Resolve a title or Steam reference to a game, or None if there is no match."""
+    async def find_game(self, title: str) -> Lookup:
+        """Resolve a title or Steam reference to a game, with candidates if unsure."""
         app_id = steam_app_id(title)
         if app_id is not None:
-            return await self.find_by_steam_id(app_id)
-        query = f'search "{title.replace(chr(34), "")}"; fields name,slug; limit 5;'
-        return pick_match(title, await self._query(GAMES_URL, query))
+            return Lookup(await self.find_by_steam_id(app_id))
+        query = (
+            f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 5;'
+        )
+        results = await self._query(GAMES_URL, query)
+        match = pick_match(title, results)
+        if match is not None:
+            return Lookup(match)
+        return Lookup(None, tuple(_game(r) for r in results if r.get("name") and r.get("slug")))
 
     async def find_by_steam_id(self, app_id: str) -> GameMatch | None:
         """Look up the game IGDB links to a Steam app ID."""

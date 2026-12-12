@@ -34,6 +34,10 @@ class BackloggdSessionError(RuntimeError):
     """Raised when the saved session is missing or the page does not behave as expected."""
 
 
+class BackloggdOfflineError(BackloggdSessionError):
+    """Raised when Backloggd cannot be reached or answers with a server error."""
+
+
 class BackloggdBrowser:
     def __init__(self, *, headless: bool = True, state_file: Path = STATE_FILE) -> None:
         self._headless = headless
@@ -72,7 +76,12 @@ class BackloggdBrowser:
             raise BackloggdSessionError("BackloggdBrowser must be used as an async context manager.")
         page = await self._context.new_page()
         try:
-            await page.goto(url, wait_until="domcontentloaded")
+            try:
+                loaded = await page.goto(url, wait_until="domcontentloaded")
+            except PlaywrightError as exc:
+                raise BackloggdOfflineError(f"could not reach Backloggd: {exc}") from exc
+            if loaded is not None and loaded.status >= 500:
+                raise BackloggdOfflineError(f"Backloggd returned {loaded.status}")
             await _dismiss_consent(page)
             # The page holds hidden mobile copies of each button; only the visible one works.
             container = page.locator(
@@ -83,7 +92,10 @@ class BackloggdBrowser:
                 return False
             async with page.expect_response(_is_log_post, timeout=15_000) as reply:
                 await container.locator("button.btn-play").click()
-            body = await (await reply.value).json()
+            response = await reply.value
+            if response.status >= 500:
+                raise BackloggdOfflineError(f"Backloggd returned {response.status}")
+            body = await response.json()
             if body.get("action") is not True:
                 raise BackloggdSessionError(f"Backloggd did not confirm {status!r}: {body!r}")
             return True

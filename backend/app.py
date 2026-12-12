@@ -5,11 +5,11 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from backend import queue
 
@@ -20,6 +20,19 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 class JobIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     status: Literal["Played", "Playing", "Backlog", "Wishlist"] = "Played"
+
+
+class ResolveIn(BaseModel):
+    """Either pick one of the job's candidates (slug) or replace its title."""
+
+    slug: str | None = None
+    title: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def exactly_one(self) -> Self:
+        if bool(self.slug) == bool(self.title and self.title.strip()):
+            raise ValueError("send exactly one of slug or title")
+        return self
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:
@@ -52,7 +65,7 @@ def create_job(
 @app.get("/api/jobs")
 def get_jobs(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
     """The newest jobs, for the web UI."""
-    return [dict(row) for row in queue.list_jobs(conn)]
+    return queue.list_jobs(conn)
 
 
 @app.post("/api/jobs/{job_id}/retry")
@@ -63,6 +76,22 @@ def retry_job(
     """Queue a failed job again."""
     if not queue.retry(conn, job_id):
         raise HTTPException(status_code=409, detail="only a failed job can be retried")
+    return {"id": job_id, "status": "pending"}
+
+
+@app.post("/api/jobs/{job_id}/resolve")
+def resolve_job(
+    job_id: int,
+    body: ResolveIn,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, Any]:
+    """Answer a job that needs input, then queue it again."""
+    if body.slug:
+        applied = queue.choose_candidate(conn, job_id, body.slug)
+    else:
+        applied = queue.correct_title(conn, job_id, (body.title or "").strip())
+    if not applied:
+        raise HTTPException(status_code=409, detail="job cannot be resolved that way")
     return {"id": job_id, "status": "pending"}
 
 
