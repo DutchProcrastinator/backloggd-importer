@@ -9,9 +9,10 @@ import {
   resolveJob,
   retryJob,
 } from "./api";
+import { SteamImport } from "./SteamImport";
+import { FIELD } from "./styles";
 
 const POLL_MS = 3000;
-const FIELD = "rounded border border-slate-300 bg-transparent p-2 dark:border-slate-600";
 const STATE_COLOR: Record<Job["status"], string> = {
   pending: "text-slate-500",
   running: "text-blue-600 dark:text-blue-400",
@@ -28,7 +29,7 @@ interface ReviewProps {
 
 /** Lets the user pick the right game, or type a better title, for an unmatched job. */
 function Review({ job, onAnswer }: ReviewProps) {
-  const [title, setTitle] = useState(job.title);
+  const [title, setTitle] = useState(job.name ?? job.title);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +55,7 @@ function Review({ job, onAnswer }: ReviewProps) {
       )}
       <form onSubmit={submit} className="flex gap-2">
         <input
-          aria-label={`Corrected title or Steam URL for ${job.title}`}
+          aria-label={`Corrected title or Steam URL for ${job.name ?? job.title}`}
           className={`min-w-0 flex-1 ${FIELD}`}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -176,6 +177,8 @@ export function App() {
         </div>
       </form>
 
+      <SteamImport status={playStatus} listName={listName.trim()} onImported={() => void refresh()} />
+
       {[loadError, actionError].filter(Boolean).map((message) => (
         <p key={message} role="alert" className="text-red-700 dark:text-red-400">
           {message}
@@ -189,7 +192,7 @@ export function App() {
           {jobs.map((job) => (
             <li key={job.id} className="flex items-start gap-3 py-2">
               <div className="min-w-0 flex-1 break-words">
-                {job.title}
+                {job.name ?? job.title}
                 <span className="ml-2 text-sm text-slate-500">
                   {[job.play_status, job.list_name && `list: ${job.list_name}`]
                     .filter(Boolean)

@@ -12,6 +12,8 @@ export interface Candidate {
 export interface Job {
   id: number;
   title: string;
+  /** Game name for jobs queued by Steam app ID, once known. */
+  name: string | null;
   play_status: PlayStatus | "";
   list_name: string | null;
   status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
@@ -20,11 +22,45 @@ export interface Job {
   created_at: string;
 }
 
+export type SteamSource = "library" | "wishlist";
+
+export interface SteamGame {
+  appid: number;
+  name: string | null;
+  playtime_minutes: number | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
-  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new Error(
+      typeof body?.detail === "string" ? body.detail : `${path} returned ${response.status}`,
+    );
+  }
   return (await response.json()) as T;
 }
+
+const post = <T>(path: string, body: unknown): Promise<T> =>
+  request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const previewSteam = (profile: string, source: SteamSource): Promise<{ games: SteamGame[] }> =>
+  post("/api/steam/preview", { profile, source });
+
+export const importSteam = (
+  games: SteamGame[],
+  status: PlayStatus | "",
+  listName: string,
+): Promise<{ added: number; skipped: number }> =>
+  post("/api/steam/import", {
+    games: games.map(({ appid, name }) => ({ appid, name })),
+    status: status || null,
+    list_name: listName || null,
+  });
 
 export const listJobs = (): Promise<Job[]> => request<Job[]>("/api/jobs");
 

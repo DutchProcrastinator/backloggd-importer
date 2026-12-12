@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     slug TEXT,
     candidates TEXT,
     list_name TEXT,
+    name TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -43,7 +44,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "play_status" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
         conn.commit()
-    for column in ("error", "slug", "candidates", "list_name"):
+    for column in ("error", "slug", "candidates", "list_name", "name"):
         if column not in columns:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
             conn.commit()
@@ -59,6 +60,32 @@ def enqueue(
     )
     conn.commit()
     return int(cursor.lastrowid or 0)
+
+
+def enqueue_games(
+    conn: sqlite3.Connection,
+    games: list[tuple[str, str | None]],
+    play_status: str,
+    list_name: str | None = None,
+) -> int:
+    """Insert (title, display name) jobs in one transaction. Return how many were new.
+
+    A game already queued with the same status and list is skipped, so importing a
+    library again adds only what was bought since.
+    """
+    added = 0
+    with conn:
+        for title, name in games:
+            added += conn.execute(
+                """
+                INSERT INTO jobs (title, name, play_status, list_name)
+                SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+                    SELECT 1 FROM jobs WHERE title = ?1 AND play_status = ?3 AND list_name IS ?4
+                )
+                """,
+                (title, name, play_status, list_name),
+            ).rowcount
+    return added
 
 
 def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlite3.Row | None:
@@ -96,9 +123,14 @@ def set_status(
     conn.commit()
 
 
-def set_slug(conn: sqlite3.Connection, job_id: int, slug: str) -> None:
+def set_slug(
+    conn: sqlite3.Connection, job_id: int, slug: str, name: str | None = None
+) -> None:
     """Remember the matched game, so a later attempt does not look it up again."""
-    conn.execute("UPDATE jobs SET slug = ?, candidates = NULL WHERE id = ?", (slug, job_id))
+    conn.execute(
+        "UPDATE jobs SET slug = ?, name = COALESCE(?, name), candidates = NULL WHERE id = ?",
+        (slug, name, job_id),
+    )
     conn.commit()
 
 
@@ -131,7 +163,7 @@ def correct_title(conn: sqlite3.Connection, job_id: int, title: str) -> bool:
     """Replace the title of a needs_input or failed job and queue it. False if not applicable."""
     cursor = conn.execute(
         """
-        UPDATE jobs SET status = 'pending', title = ?, slug = NULL, candidates = NULL, error = NULL
+        UPDATE jobs SET status = 'pending', title = ?, name = NULL, slug = NULL, candidates = NULL, error = NULL
         WHERE id = ? AND status IN ('needs_input', 'failed')
         """,
         (title, job_id),
@@ -141,10 +173,16 @@ def correct_title(conn: sqlite3.Connection, job_id: int, title: str) -> bool:
 
 
 def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]]:
-    """Return the newest jobs first, with `candidates` decoded."""
+    """Return the newest jobs first, with `candidates` decoded.
+
+    Jobs needing the user are included however old they are, so a large import
+    does not push them out of sight.
+    """
     rows = conn.execute(
-        "SELECT id, title, play_status, list_name, status, error, candidates, created_at"
-        " FROM jobs ORDER BY id DESC LIMIT ?",
+        "SELECT id, title, name, play_status, list_name, status, error, candidates, created_at"
+        " FROM jobs WHERE status IN ('needs_input', 'failed')"
+        " OR id IN (SELECT id FROM jobs ORDER BY id DESC LIMIT ?)"
+        " ORDER BY id DESC",
         (limit,),
     ).fetchall()
     return [{**dict(row), "candidates": json.loads(row["candidates"] or "[]")} for row in rows]

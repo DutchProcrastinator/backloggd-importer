@@ -2,23 +2,32 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
 from backend import queue
+from backend.config import load_env
+from backend.igdb import IGDBClient
+from backend.steam import SteamClient, SteamError
 
 app = FastAPI(title="Backloggd Importer")
+log = logging.getLogger(__name__)
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
-class JobIn(BaseModel):
-    title: str = Field(min_length=1, max_length=300)
+class Target(BaseModel):
+    """What to do with a game on Backloggd: a status, a list, or both."""
+
     status: Literal["Played", "Playing", "Backlog", "Wishlist"] | None = "Played"
     list_name: str | None = Field(default=None, max_length=200)
 
@@ -28,6 +37,24 @@ class JobIn(BaseModel):
         if self.status is None and self.list_name is None:
             raise ValueError("choose a status, a list, or both")
         return self
+
+
+class JobIn(Target):
+    title: str = Field(min_length=1, max_length=300)
+
+
+class SteamGameIn(BaseModel):
+    appid: int = Field(gt=0)
+    name: str | None = Field(default=None, max_length=300)
+
+
+class SteamImportIn(Target):
+    games: list[SteamGameIn] = Field(min_length=1, max_length=20000)
+
+
+class SteamPreviewIn(BaseModel):
+    profile: str = Field(min_length=1, max_length=200)
+    source: Literal["library", "wishlist"]
 
 
 class ResolveIn(BaseModel):
@@ -49,6 +76,27 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+async def get_http() -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(timeout=20) as http:
+        yield http
+
+
+def get_steam(http: Annotated[httpx.AsyncClient, Depends(get_http)]) -> SteamClient:
+    load_env()
+    key = os.environ.get("STEAM_API_KEY")
+    if not key:
+        raise HTTPException(status_code=503, detail="STEAM_API_KEY is not set in .env")
+    return SteamClient(key, http)
+
+
+def get_igdb(http: Annotated[httpx.AsyncClient, Depends(get_http)]) -> IGDBClient | None:
+    """IGDB is only used to name wishlist entries, so it is optional here."""
+    load_env()
+    client_id = os.environ.get("IGDB_CLIENT_ID")
+    secret = os.environ.get("IGDB_CLIENT_SECRET")
+    return IGDBClient(client_id, secret, http) if client_id and secret else None
 
 
 @app.get("/api/status")
@@ -75,6 +123,42 @@ def create_job(
         "list_name": body.list_name,
         "status": "pending",
     }
+
+
+@app.post("/api/steam/preview")
+async def steam_preview(
+    body: SteamPreviewIn,
+    steam: Annotated[SteamClient, Depends(get_steam)],
+    igdb: Annotated[IGDBClient | None, Depends(get_igdb)],
+) -> dict[str, Any]:
+    """List a Steam library or wishlist. Nothing is queued."""
+    try:
+        steam_id = await steam.resolve_steam_id(body.profile)
+        if body.source == "library":
+            games = await steam.owned_games(steam_id)
+        else:
+            games = await steam.wishlist(steam_id)
+    except SteamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    names: dict[int, str] = {}
+    unnamed = [g.appid for g in games if not g.name]
+    if unnamed and igdb is not None:
+        try:
+            names = await igdb.names_by_steam_ids(unnamed)
+        except httpx.HTTPError:
+            log.warning("could not look up wishlist names in IGDB")
+    return {"games": [{**asdict(g), "name": g.name or names.get(g.appid)} for g in games]}
+
+
+@app.post("/api/steam/import", status_code=201)
+def steam_import(
+    body: SteamImportIn,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
+    """Queue the chosen Steam games, matched later by app ID."""
+    games = [(f"steam:{g.appid}", g.name) for g in body.games]
+    added = queue.enqueue_games(conn, games, body.status or "", body.list_name)
+    return {"added": added, "skipped": len(games) - added}
 
 
 @app.get("/api/jobs")

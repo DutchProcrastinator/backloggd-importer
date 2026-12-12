@@ -20,6 +20,8 @@ BACKLOGGD_GAME_URL = "https://www.backloggd.com/games/{slug}/"
 FUZZY_THRESHOLD = 0.85
 EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games"
 STEAM_SOURCE_ID = 1  # IGDB's external_game_source id for Steam
+# An app ID can have several IGDB rows, so a batch stays well under the 500-row reply limit.
+BATCH_SIZE = 200
 # A bare number is not accepted as an app ID: some games are named with one ("1942").
 STEAM_REFERENCE = re.compile(
     r"(?:steam:|(?:https?://)?(?:(?:store\.steampowered|steamcommunity)\.com/app|s\.team/a)/)"
@@ -157,3 +159,18 @@ class IGDBClient:
             if game.get("name") and game.get("slug"):
                 return GameMatch(name=game["name"], slug=game["slug"])
         return None
+
+    async def names_by_steam_ids(self, app_ids: list[int]) -> dict[int, str]:
+        """Game names for many Steam app IDs at once; unknown IDs are left out."""
+        names: dict[int, str] = {}
+        for start in range(0, len(app_ids), BATCH_SIZE):
+            uids = ",".join(f'"{int(i)}"' for i in app_ids[start : start + BATCH_SIZE])
+            query = (
+                "fields uid,game.name; "
+                f"where external_game_source = {STEAM_SOURCE_ID} & uid = ({uids}); limit 500;"
+            )
+            for row in await self._query(EXTERNAL_GAMES_URL, query):
+                name = (row.get("game") or {}).get("name")
+                if name:
+                    names[int(row["uid"])] = name
+        return names

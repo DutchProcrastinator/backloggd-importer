@@ -39,3 +39,8 @@
 - [2026-12-12] Lists will be one optional existing list per batch, chosen by name — mirrors the status choice and never creates lists on the user's account.
 - [2026-12-12] The list is added through the game page's "Manage lists" dialog (`POST /api/list/quick/<game_id>`), ticking one box only — an already-ticked box is never clicked, so games are never removed.
 - [2026-12-12] A job with no status is stored with an empty `play_status` — the column is NOT NULL and a list-only import must not mark a game Played.
+- [2026-12-12] Steam import is preview then select, never automatic — a library is large and every queued game writes to the user's profile.
+- [2026-12-12] The Steam API key goes in the `x-webapi-key` header — URLs appear in logs and httpx errors.
+- [2026-12-12] Steam games are queued as `steam:<appid>` with a separate display `name` — matching stays exact by ID and the queue stays readable.
+- [2026-12-12] Wishlist names come from a batched IGDB external-games query — Steam's wishlist reply has only app IDs.
+- [2026-12-12] A Steam import skips games already queued with the same status and list; the job list also keeps every job needing the user, however old — so large and repeated imports stay usable.

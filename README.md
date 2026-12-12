@@ -9,7 +9,7 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 - Fuzzy matching with a human-review fallback
 - Persistent SQLite queue with states (pending, running, needs input, ready, done, failed)
 - Offline-tolerant: Steam/IGDB work continues when Backloggd is down
-- Later: Steam wishlist and library importers
+- Steam wishlist and library import, with a preview before anything is queued
 
 ## Tech stack
 - Backend: Python 3.11+, FastAPI, Uvicorn, SQLite, httpx, rapidfuzz, Playwright
@@ -23,6 +23,8 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 5. Run `python -m backend.app` and, in a second terminal, `python -m backend.worker`. Open http://127.0.0.1:8787.
 
 Paste titles into the web page, pick a status and add them; failed jobs show the reason and can be retried. A title without a confident IGDB match shows as `needs input`: pick one of the suggested games, or type a better title or Steam URL. If Backloggd is unreachable, matched games wait as `ready` while the rest are still matched, and syncing is retried every minute. Or queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is.
+
+To import from Steam, enter your profile URL or SteamID under **Import from Steam**, pick Library or Wishlist and press Fetch. Nothing is queued until you select games and press Queue; they get the status and list chosen above the Steam section. A library can be filtered by played or never played. Importing again skips games already queued with the same status and list. This needs `STEAM_API_KEY`, and Steam's "Game details" privacy setting must allow the library or wishlist to be read (Public is the safe choice).
 
 To also add games to a list, type the name of a list that already exists on your profile (or send `"list_name"`). Choose `No status` (`"status": null`) to only add them to the list. The importer never creates lists or removes games from them.
 

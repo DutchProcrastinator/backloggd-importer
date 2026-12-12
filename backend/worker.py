@@ -19,10 +19,10 @@ import httpx
 
 from backend import queue
 from backend.backloggd import BackloggdBrowser, BackloggdOfflineError
+from backend.config import load_env
 from backend.igdb import BACKLOGGD_GAME_URL, IGDBClient, Lookup
 
 log = logging.getLogger(__name__)
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 OFFLINE_REASON = "Backloggd unreachable; will retry"
 
 
@@ -53,7 +53,7 @@ async def process_next(
                 queue.set_needs_input(conn, job_id, [asdict(c) for c in found.candidates], reason)
                 return Outcome.PROCESSED
             slug = found.match.slug
-            queue.set_slug(conn, job_id, slug)
+            queue.set_slug(conn, job_id, slug, found.match.name)
         if not online:
             queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
             return Outcome.PROCESSED
@@ -121,21 +121,9 @@ def make_import_handlers(
     return igdb_client.find_game, sync
 
 
-def load_env(path: Path) -> None:
-    """Load KEY=VALUE lines from a .env file into os.environ without overriding existing keys."""
-    if not path.exists():
-        return
-    for raw in path.read_text().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
-
-
 async def main_async(db_path: Path | None = None) -> None:
     """Run the worker: one browser, one IGDB client, drain the queue until interrupted."""
-    load_env(ENV_FILE)
+    load_env()
     conn = queue.connect(db_path) if db_path else queue.connect()
     try:
         async with httpx.AsyncClient(timeout=20) as http:

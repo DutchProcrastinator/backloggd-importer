@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from backend import queue, worker
+from backend.config import load_env
 from backend.igdb import GameMatch, Lookup
 
 
@@ -86,6 +87,6 @@ def test_load_env_sets_missing_keys_without_overriding(tmp_path: Path, monkeypat
     env.write_text('# comment\nIGDB_CLIENT_ID="abc"\nIGDB_CLIENT_SECRET=xyz\n\nBROKEN_LINE\n')
     monkeypatch.setenv("IGDB_CLIENT_SECRET", "keep-me")
     monkeypatch.delenv("IGDB_CLIENT_ID", raising=False)
-    worker.load_env(env)
+    load_env(env)
     assert os.environ["IGDB_CLIENT_ID"] == "abc"
     assert os.environ["IGDB_CLIENT_SECRET"] == "keep-me"

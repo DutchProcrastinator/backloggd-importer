@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-None set; next candidate is Steam wishlist/library import.
+None set. Steam import awaits a first run against the user's own profile.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -12,10 +12,11 @@ None set; next candidate is Steam wishlist/library import.
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Steam wishlist/library import is not started.
+- Steam library and wishlist fetch is tested against mocked replies only, not a real profile.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Steam library and wishlist import with preview and selection in the web UI (71 pytest total).
 - [2026-12-12] Add games to an existing list, with or without a status; verified live on the test profile's "Test" list.
 - [2026-12-12] Manual match review (`needs_input`, candidates or corrected title) and Backloggd-offline handling (`ready`, retried every 60 s).
 - [2026-12-12] Web UI in `frontend/` (paste titles, pick status, queue list, retry); failure reasons stored per job (42 pytest total).
