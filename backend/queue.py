@@ -282,7 +282,8 @@ def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]
     does not push them out of sight.
     """
     rows = conn.execute(
-        "SELECT id, title, name, play_status, list_name, status, error, candidates, held, created_at"
+        "SELECT id, title, name, play_status, list_name, status, error, outcome, candidates, held,"
+        " created_at"
         " FROM jobs WHERE status IN ('needs_input', 'failed')"
         " OR id IN (SELECT id FROM jobs ORDER BY id DESC LIMIT ?)"
         " ORDER BY id DESC",

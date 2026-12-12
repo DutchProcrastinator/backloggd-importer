@@ -39,6 +39,13 @@ const STATE_COLOR: Record<Job["status"], string> = {
   failed: "text-red-700 dark:text-red-400",
 };
 
+/** What a job's status says. A game that was already there is named as such, not "done". */
+function stateLabel(job: Job): string {
+  if (job.status === "done" && job.outcome === "already") return "already there";
+  if (job.status === "done" && job.outcome === "skipped") return "already there, skipped";
+  return job.status.replace("_", " ");
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>("titles");
   const [text, setText] = useState("");
@@ -275,7 +282,7 @@ export function App() {
                   </span>
                   {job.error && <p className="text-sm text-slate-500">{job.error}</p>}
                 </div>
-                <span className={STATE_COLOR[job.status]}>{job.status.replace("_", " ")}</span>
+                <span className={STATE_COLOR[job.status]}>{stateLabel(job)}</span>
                 {job.status !== "running" && (
                   <button
                     type="button"

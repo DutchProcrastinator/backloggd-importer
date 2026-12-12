@@ -18,6 +18,8 @@ export interface Job {
   list_name: string | null;
   status: "pending" | "running" | "needs_input" | "ready" | "done" | "failed";
   error: string | null;
+  /** Set once done: added, already (nothing to change) or skipped (left alone on purpose). */
+  outcome: "added" | "already" | "skipped" | null;
   candidates: Candidate[];
   /** Matched, but rated low: waiting for the user's approval. */
   held: boolean;
