@@ -1,0 +1,31 @@
+# Backloggd Auto-Importer
+
+A local web app that takes game titles or Steam URLs, resolves them through **Steam → IGDB → Backloggd**, and adds them to your Backloggd profile with a status (`Played`, `Playing`, `Backlog`, `Wishlist`) and/or a list.
+
+Backloggd has no public API, so syncing uses Playwright with your saved session. Items that can't be matched automatically wait in a persistent queue for manual resolution or retry.
+
+## Planned scope
+- Import from pasted titles or Steam URLs/AppIDs
+- Fuzzy matching with a human-review fallback
+- Persistent SQLite queue with states (pending, needs input, ready, synced, failed)
+- Offline-tolerant: Steam/IGDB work continues when Backloggd is down
+- Later: Steam wishlist and library importers
+
+## Tech stack
+- Backend: Python 3.11+, FastAPI, Uvicorn, SQLite, httpx, rapidfuzz, Playwright
+- Frontend: React, Vite, TypeScript, Tailwind CSS
+
+## Setup
+Not yet available. Planned:
+1. Create `.env` with `STEAM_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`.
+2. Install backend dependencies and Playwright browsers.
+3. Run the backend on 127.0.0.1 only.
+
+## Project docs
+- `AGENTS.md` — rules for AI agents working in this repo
+- `TASKS.md` — current focus and next steps
+- `DECISIONS.md` — architecture decision log
+- `HANDOFF.md` — session handoff notes
+
+## License
+GPL-3.0-or-later. See `LICENSE`.
