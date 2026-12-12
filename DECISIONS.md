@@ -48,3 +48,4 @@
 - [2026-12-12] "Only new" leaves the Backlog flag off games marked Played or Playing (wishlisted games are still added) — a bundle often repeats games already played.
 - [2026-12-12] A web page pasted into the titles box is routed to the page import — line by line, one lestrades bundle became 100 "games".
 - [2026-12-12] Page games unknown to IGDB start unticked — they are mostly DLC and would only end up needing input.
+- [2026-12-12] Web UI shows one importer at a time in tabs, both kept mounted — two forms on one page was confusing; switching must not lose input.

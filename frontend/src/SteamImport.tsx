@@ -133,7 +133,6 @@ export function SteamImport({ page, onPageRead, onImported }: Props) {
 
   return (
     <section ref={section} className="space-y-2">
-      <h2 className="text-lg font-semibold">Import Steam games</h2>
       <form onSubmit={fetchGames} className="flex flex-wrap gap-2">
         <select
           aria-label="Source"

@@ -14,6 +14,11 @@ import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
 
 const POLL_MS = 3000;
+const TABS = [
+  ["titles", "Titles and URLs"],
+  ["steam", "Steam import"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 const STATE_COLOR: Record<Job["status"], string> = {
   pending: "text-slate-500",
   running: "text-blue-600 dark:text-blue-400",
@@ -70,6 +75,7 @@ function Review({ job, onAnswer }: ReviewProps) {
 }
 
 export function App() {
+  const [tab, setTab] = useState<Tab>("titles");
   const [text, setText] = useState("");
   const [playStatus, setPlayStatus] = useState<PlayStatus | "">("Played");
   const [listName, setListName] = useState("");
@@ -85,6 +91,7 @@ export function App() {
     if (found === null) return;
     event.preventDefault();
     setPage(found);
+    setTab("steam");
   }
 
   const refresh = useCallback(async () => {
@@ -141,7 +148,24 @@ export function App() {
     <main className="mx-auto max-w-3xl space-y-6 p-4">
       <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
 
-      <form onSubmit={submit} className="space-y-2">
+      <nav className="flex gap-2 border-b border-slate-200 dark:border-slate-700">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            className={`-mb-px border-b-2 px-3 py-2 ${
+              tab === id ? "border-blue-600 font-semibold" : "border-transparent text-slate-500"
+            }`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Both tabs stay mounted, so switching keeps what was typed or fetched. */}
+      <form onSubmit={submit} hidden={tab !== "titles"} className="space-y-2">
         <label htmlFor="titles" className="block">
           One game title or Steam URL per line
         </label>
@@ -188,17 +212,21 @@ export function App() {
         </div>
       </form>
 
-      <SteamImport
-        page={page}
-        onPageRead={() => setPage("")}
-        onImported={() => void refresh()}
-      />
+      <div hidden={tab !== "steam"}>
+        <SteamImport
+          page={page}
+          onPageRead={() => setPage("")}
+          onImported={() => void refresh()}
+        />
+      </div>
 
       {[loadError, actionError].filter(Boolean).map((message) => (
         <p key={message} role="alert" className="text-red-700 dark:text-red-400">
           {message}
         </p>
       ))}
+
+      <h2 className="text-lg font-semibold">Queue</h2>
 
       {jobs.length === 0 ? (
         <p className="text-slate-500">The queue is empty.</p>
