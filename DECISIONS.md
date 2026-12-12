@@ -37,3 +37,5 @@
 - [2026-12-12] Matching and syncing are separate worker steps and the matched slug is stored — an outage never repeats a lookup, and a chosen candidate skips matching.
 - [2026-12-12] Unreachable pages and 5xx replies mean offline: the job becomes `ready` and syncing pauses 60 s while pending jobs are still matched — retrying is safe because a set status is never clicked.
 - [2026-12-12] Lists will be one optional existing list per batch, chosen by name — mirrors the status choice and never creates lists on the user's account.
+- [2026-12-12] The list is added through the game page's "Manage lists" dialog (`POST /api/list/quick/<game_id>`), ticking one box only — an already-ticked box is never clicked, so games are never removed.
+- [2026-12-12] A job with no status is stored with an empty `play_status` — the column is NOT NULL and a list-only import must not mark a game Played.

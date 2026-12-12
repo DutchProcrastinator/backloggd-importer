@@ -1,7 +1,7 @@
 # TASKS.md — Project State & Continuity Tracker
 
 ## Current Focus
-Adding games to Backloggd lists.
+None set; next candidate is Steam wishlist/library import.
 
 ## Immediate Next Steps
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
@@ -12,11 +12,11 @@ Adding games to Backloggd lists.
 6. [x] Scaffold the backend (FastAPI + SQLite queue + `/api/status`).
 
 ## Active Bugs / Blockers
-- Lists: blocked on a list existing on the test account (the dialog shows no entries without one). Plan: one optional existing list per batch, chosen by name.
 - Steam wishlist/library import is not started.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-12] Add games to an existing list, with or without a status; verified live on the test profile's "Test" list.
 - [2026-12-12] Manual match review (`needs_input`, candidates or corrected title) and Backloggd-offline handling (`ready`, retried every 60 s).
 - [2026-12-12] Web UI in `frontend/` (paste titles, pick status, queue list, retry); failure reasons stored per job (42 pytest total).
 - [2026-12-12] Fixed: IGDB `client_secret` was in the token request URL, which the worker logged.

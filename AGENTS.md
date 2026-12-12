@@ -23,7 +23,7 @@ Stack: Python 3.11+ (FastAPI, Uvicorn, SQLite, httpx, rapidfuzz, Playwright) bac
 
 ## Verification
 - Lint: `.venv/bin/ruff check backend tests scripts` (passes).
-- Tests: `.venv/bin/python -m pytest -q` (50 passing: `/api/status`, `POST /api/jobs`, worker, IGDB, import handler, browser module against a fake page; shared temp-DB fixture in `tests/conftest.py`).
+- Tests: `.venv/bin/python -m pytest -q` (58 passing: `/api/status`, `POST /api/jobs`, worker, IGDB, import handler, browser module against a fake page; shared temp-DB fixture in `tests/conftest.py`).
 - Frontend: `cd frontend && npm run build` (type-check + build). `npm run dev` proxies `/api` to 8787.
 - Run backend: `.venv/bin/python -m backend.app` (127.0.0.1:8787).
 - Run worker: `.venv/bin/python -m backend.worker` (drains the queue; uses the saved `storage_state.json` session).
