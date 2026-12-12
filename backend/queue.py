@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
+    play_status TEXT NOT NULL DEFAULT 'Played',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
@@ -22,12 +23,23 @@ def connect(path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
 
 
-def enqueue(conn: sqlite3.Connection, title: str) -> int:
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that databases created by earlier versions lack."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    if "play_status" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
+        conn.commit()
+
+
+def enqueue(conn: sqlite3.Connection, title: str, play_status: str = "Played") -> int:
     """Insert a pending job for a game title and return its id."""
-    cursor = conn.execute("INSERT INTO jobs (title) VALUES (?)", (title,))
+    cursor = conn.execute(
+        "INSERT INTO jobs (title, play_status) VALUES (?, ?)", (title, play_status)
+    )
     conn.commit()
     return int(cursor.lastrowid or 0)
 
@@ -38,7 +50,7 @@ def claim_next(conn: sqlite3.Connection) -> sqlite3.Row | None:
         """
         UPDATE jobs SET status = 'running'
         WHERE id = (SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1)
-        RETURNING id, title
+        RETURNING id, title, play_status
         """
     ).fetchone()
     conn.commit()

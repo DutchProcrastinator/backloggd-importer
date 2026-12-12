@@ -25,3 +25,7 @@
 - [2026-12-12] Title matching expands the alias GTA to Grand Theft Auto and maps Roman numerals to digits on both sides — IGDB names games with full words ("Grand Theft Auto VI"), so short forms otherwise fail the fuzzy threshold.
 - [2026-12-12] Worker runs as its own process (`python -m backend.worker`), not inside the FastAPI app — keeps Playwright out of the API server and enforces one browser.
 - [2026-12-12] Played via the modal only when it appears; unplayed games are set directly — verified by reading the active state back and failing if it is not Played.
+- [2026-12-12] Playing, Backlog and Wishlist are independent toggle buttons, not a menu; active is the container class `btn-play-fill` — found by live inspection, supersedes the earlier menu notes.
+- [2026-12-12] An already-set status is never clicked — a second click turns a flag off, and reselecting Played would downgrade Completed or Shelved.
+- [2026-12-12] A click is confirmed by the `/log/` JSON reply (`action: true`) instead of re-reading the DOM — it is the server's own answer.
+- [2026-12-12] The requested status is stored per job in `jobs.play_status`, added to old databases on connect — `jobs.status` already means queue state.

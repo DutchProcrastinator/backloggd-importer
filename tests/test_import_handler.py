@@ -22,27 +22,27 @@ class FakeIGDB:
 
 class FakeBrowser:
     def __init__(self) -> None:
-        self.urls: list[str] = []
+        self.calls: list[tuple[str, str]] = []
 
-    async def set_played(self, url: str) -> str:
-        self.urls.append(url)
-        return "Played"
+    async def set_status(self, url: str, status: str) -> bool:
+        self.calls.append((url, status))
+        return True
 
 
-def test_handler_sets_played_on_resolved_url() -> None:
+def test_handler_sets_status_on_resolved_url() -> None:
     browser = FakeBrowser()
     match = GameMatch(name="Hades", slug="hades--1")
     handle = worker.make_import_handler(FakeIGDB(match), browser)  # type: ignore[arg-type]
-    asyncio.run(handle("Hades"))
-    assert browser.urls == ["https://www.backloggd.com/games/hades--1/"]
+    asyncio.run(handle("Hades", "Wishlist"))
+    assert browser.calls == [("https://www.backloggd.com/games/hades--1/", "Wishlist")]
 
 
 def test_handler_raises_when_no_igdb_match() -> None:
     browser = FakeBrowser()
     handle = worker.make_import_handler(FakeIGDB(None), browser)  # type: ignore[arg-type]
     with pytest.raises(LookupError):
-        asyncio.run(handle("Nonexistent"))
-    assert browser.urls == []
+        asyncio.run(handle("Nonexistent", "Played"))
+    assert browser.calls == []
 
 
 def test_unmatched_job_is_marked_failed(db_path: Path) -> None:

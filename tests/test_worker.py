@@ -33,7 +33,7 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
     conn = _conn_with(db_path, "Hades")
     seen: list[str] = []
 
-    async def handler(title: str) -> None:
+    async def handler(title: str, play_status: str) -> None:
         seen.append(title)
 
     assert asyncio.run(worker.process_next(conn, handler)) is True
@@ -45,7 +45,7 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
 def test_process_next_marks_failed_and_continues(db_path: Path) -> None:
     conn = _conn_with(db_path, "Broken", "Celeste")
 
-    async def handler(title: str) -> None:
+    async def handler(title: str, play_status: str) -> None:
         if title == "Broken":
             raise RuntimeError("boom")
 
@@ -62,7 +62,7 @@ def test_run_worker_drains_queue_then_stops(db_path: Path) -> None:
     conn = _conn_with(db_path, "A", "B")
     seen: list[str] = []
 
-    async def handler(title: str) -> None:
+    async def handler(title: str, play_status: str) -> None:
         seen.append(title)
 
     async def main() -> None:

@@ -22,7 +22,7 @@ from backend.igdb import IGDBClient
 log = logging.getLogger(__name__)
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
-Handler = Callable[[str], Awaitable[None]]
+Handler = Callable[[str, str], Awaitable[None]]
 
 
 async def process_next(conn: sqlite3.Connection, handler: Handler) -> bool:
@@ -32,7 +32,7 @@ async def process_next(conn: sqlite3.Connection, handler: Handler) -> bool:
         return False
     job_id, title = int(row["id"]), str(row["title"])
     try:
-        await handler(title)
+        await handler(title, str(row["play_status"]))
     except Exception:
         log.exception("job %s failed: %s", job_id, title)
         queue.set_status(conn, job_id, "failed")
@@ -65,14 +65,15 @@ async def run_worker(
 
 
 def make_import_handler(igdb_client: IGDBClient, browser: BackloggdBrowser) -> Handler:
-    """Build the real job handler: title -> IGDB match -> set Played on Backloggd."""
+    """Build the real job handler: title -> IGDB match -> set status on Backloggd."""
 
-    async def handle(title: str) -> None:
+    async def handle(title: str, play_status: str) -> None:
         match = await igdb_client.find_game(title)
         if match is None:
             raise LookupError(f"no IGDB match for {title!r}")
-        active = await browser.set_played(match.backloggd_url)
-        log.info("set Played on %s (active: %s)", match.backloggd_url, active)
+        changed = await browser.set_status(match.backloggd_url, play_status)
+        outcome = "set" if changed else "already set"
+        log.info("%s %s on %s", play_status, outcome, match.backloggd_url)
 
     return handle
 

@@ -21,7 +21,8 @@ Backend only; no frontend yet.
 2. Install backend dependencies (`backend/requirements.txt`) and Playwright Chromium.
 3. Log in to Backloggd once with `python scripts/spike_backloggd.py login` to save `storage_state.json`.
 4. Run the API on 127.0.0.1 with `python -m backend.app` and the worker with `python -m backend.worker`.
-Currently only the Played status is set on Backloggd.
+
+Queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. A status that is already set is left as it is. Lists are not supported yet.
 
 ## Project docs
 - `AGENTS.md` — rules for AI agents working in this repo

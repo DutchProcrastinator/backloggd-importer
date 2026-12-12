@@ -32,7 +32,8 @@ BASE_URL: Final[str] = "https://www.backloggd.com"
 LOGIN_URL: Final[str] = f"{BASE_URL}/users/sign_in/"
 STATE_FILE: Final[Path] = Path(__file__).resolve().parent.parent / "storage_state.json"
 RATE_LIMIT_SECONDS: Final[float] = 1.5
-VALID_STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishlist")
+# Only Played opens the modal this spike drives; backend/backloggd.py handles all four statuses.
+VALID_STATUSES: Final[tuple[str, ...]] = ("Played",)
 
 # Status buttons seen in `dump` on a game page (logged in). The page has two copies
 # of each; the first visible one is clicked. Saving is not yet confirmed on the site.

@@ -1,12 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Backloggd browser automation: sets a game's status with the saved session.
 
 One instance owns one Playwright browser (single worker, per DECISIONS.md).
-Only the Played status is implemented, via the "Set your played status" modal.
+Played, Playing, Backlog and Wishlist are independent toggle buttons, so a status that
+is already set is never clicked again (that would switch it off).
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from pathlib import Path
 from types import TracebackType
@@ -17,14 +18,15 @@ from playwright.async_api import (
     BrowserContext,
     Page,
     Playwright,
+    Response,
     async_playwright,
 )
 from playwright.async_api import Error as PlaywrightError
 
 BASE_URL: Final[str] = "https://www.backloggd.com"
 STATE_FILE: Final[Path] = Path(__file__).resolve().parent.parent / "storage_state.json"
-STATUS_BUTTON_SELECTOR: Final[str] = "button.button-link.btn-play"
-SUPPORTED_STATUS: Final[str] = "Played"
+STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishlist")
+ACTIVE_CLASS: Final[str] = "btn-play-fill"
 log = logging.getLogger(__name__)
 
 
@@ -59,34 +61,42 @@ class BackloggdBrowser:
         if self._pw is not None:
             await self._pw.stop()
 
-    async def set_played(self, url: str) -> str:
-        """Open the game page, set Played, and return the active state read back from the page."""
+    async def set_status(self, url: str, status: str) -> bool:
+        """Set a status on the game page. Return False if it was already set.
+
+        The click is confirmed by the server's JSON reply to the `/log/` request.
+        """
+        if status not in STATUSES:
+            raise ValueError(f"status must be one of {STATUSES}, got {status!r}")
         if self._context is None:
             raise BackloggdSessionError("BackloggdBrowser must be used as an async context manager.")
         page = await self._context.new_page()
         try:
             await page.goto(url, wait_until="domcontentloaded")
             await _dismiss_consent(page)
-            button = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=SUPPORTED_STATUS).first
-            await button.click()
-            await asyncio.sleep(1)
-            # Already-played games open the "Set your played status" modal; unplayed games
-            # may be set directly with no modal. Pick the option only if the modal shows.
-            option = page.locator(
-                f'#quick-play-type-modal .play-type-option[title="{SUPPORTED_STATUS}"]'
+            # The page holds hidden mobile copies of each button; only the visible one works.
+            container = page.locator(
+                f".{status.lower()}-btn-container:has(p.log-status-btn-label):visible"
             ).first
-            try:
-                await option.click(timeout=3_000)
-            except PlaywrightError:
-                log.debug("no played-status modal; status set directly")
-            await asyncio.sleep(2)
-            await page.wait_for_load_state("domcontentloaded")
-            active = await _active_state(page)
-            if active != SUPPORTED_STATUS:
-                raise BackloggdSessionError(f"expected {SUPPORTED_STATUS!r} after click, page shows {active!r}")
-            return active
+            classes = await container.get_attribute("class") or ""
+            if ACTIVE_CLASS in classes.split():
+                return False
+            async with page.expect_response(_is_log_post, timeout=15_000) as reply:
+                await container.locator("button.btn-play").click()
+            body = await (await reply.value).json()
+            if body.get("action") is not True:
+                raise BackloggdSessionError(f"Backloggd did not confirm {status!r}: {body!r}")
+            return True
+        except PlaywrightError as exc:
+            raise BackloggdSessionError(
+                f"could not set {status!r} on {url} (is the session still logged in?): {exc}"
+            ) from exc
         finally:
             await page.close()
+
+
+def _is_log_post(response: Response) -> bool:
+    return response.request.method == "POST" and response.url.rstrip("/").endswith("/log")
 
 
 async def _dismiss_consent(page: Page) -> None:
@@ -103,13 +113,3 @@ async def _dismiss_consent(page: Page) -> None:
     disagree = page.get_by_role("button", name="Disagree", exact=True)
     if await disagree.count() > 0 and await disagree.first.is_visible():
         await disagree.first.click()
-
-
-async def _active_state(page: Page) -> str:
-    """Return the text of the status button whose play_type is set ('none' if unset)."""
-    buttons = page.locator(STATUS_BUTTON_SELECTOR)
-    for i in range(await buttons.count()):
-        el = buttons.nth(i)
-        if await el.get_attribute("play_type"):
-            return (await el.inner_text()).strip()
-    return "none"

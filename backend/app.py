@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ app = FastAPI(title="Backloggd Importer")
 
 class JobIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
+    status: Literal["Played", "Playing", "Backlog", "Wishlist"] = "Played"
 
 
 def get_conn() -> Iterator[sqlite3.Connection]:
@@ -41,8 +42,8 @@ def create_job(
     title = body.title.strip()
     if not title:
         raise HTTPException(status_code=422, detail="title must not be blank")
-    job_id = queue.enqueue(conn, title)
-    return {"id": job_id, "title": title, "status": "pending"}
+    job_id = queue.enqueue(conn, title, body.status)
+    return {"id": job_id, "title": title, "play_status": body.status, "status": "pending"}
 
 
 if __name__ == "__main__":
