@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 
 import httpx
+import pytest
 
 from backend import igdb
 
 
-def _mock_http(games: list[dict[str, str]], calls: list[httpx.Request]) -> httpx.AsyncClient:
+def _mock_http(games: list[dict[str, object]], calls: list[httpx.Request]) -> httpx.AsyncClient:
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.host == "id.twitch.tv":
@@ -72,5 +73,50 @@ def test_find_game_returns_none_when_nothing_matches() -> None:
     async def main() -> igdb.GameMatch | None:
         async with _mock_http([], calls) as http:
             return await igdb.IGDBClient("id", "secret", http).find_game("Nonexistent")
+
+    assert asyncio.run(main()) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://store.steampowered.com/app/1145360/Hades/",
+        "  store.steampowered.com/app/1145360  ",
+        "https://store.steampowered.com/app/1145360/Hades/?snr=1_7",
+        "https://steamcommunity.com/app/1145360",
+        "https://s.team/a/1145360",
+        "steam:1145360",
+    ],
+)
+def test_steam_app_id_reads_urls_and_prefix(text: str) -> None:
+    assert igdb.steam_app_id(text) == "1145360"
+
+
+@pytest.mark.parametrize("text", ["1942", "Hades", "https://store.steampowered.com/sub/123/"])
+def test_steam_app_id_ignores_titles_and_non_game_links(text: str) -> None:
+    assert igdb.steam_app_id(text) is None
+
+
+def test_find_game_resolves_steam_url_through_external_games() -> None:
+    calls: list[httpx.Request] = []
+    rows: list[dict[str, object]] = [{"uid": "1145360", "game": {"name": "Hades", "slug": "hades--1"}}]
+
+    async def main() -> igdb.GameMatch | None:
+        async with _mock_http(rows, calls) as http:
+            client = igdb.IGDBClient("id", "secret", http)
+            return await client.find_game("https://store.steampowered.com/app/1145360/Hades/")
+
+    match = asyncio.run(main())
+    assert match is not None and match.slug == "hades--1"
+    assert calls[-1].url.path == "/v4/external_games"
+    assert b'uid = "1145360"' in calls[-1].content
+
+
+def test_find_game_returns_none_for_unknown_steam_id() -> None:
+    calls: list[httpx.Request] = []
+
+    async def main() -> igdb.GameMatch | None:
+        async with _mock_http([], calls) as http:
+            return await igdb.IGDBClient("id", "secret", http).find_game("steam:999999999")
 
     assert asyncio.run(main()) is None

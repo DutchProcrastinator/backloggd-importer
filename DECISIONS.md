@@ -29,3 +29,4 @@
 - [2026-12-12] An already-set status is never clicked — a second click turns a flag off, and reselecting Played would downgrade Completed or Shelved.
 - [2026-12-12] A click is confirmed by the `/log/` JSON reply (`action: true`) instead of re-reading the DOM — it is the server's own answer.
 - [2026-12-12] The requested status is stored per job in `jobs.play_status`, added to old databases on connect — `jobs.status` already means queue state.
+- [2026-12-12] Bare numbers are not treated as Steam app IDs; only Steam URLs or `steam:<id>` — some games are titled with a number. No title fallback when an app ID is unknown to IGDB.

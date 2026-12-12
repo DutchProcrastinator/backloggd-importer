@@ -22,7 +22,7 @@ Backend only; no frontend yet.
 3. Log in to Backloggd once with `python scripts/spike_backloggd.py login` to save `storage_state.json`.
 4. Run the API on 127.0.0.1 with `python -m backend.app` and the worker with `python -m backend.worker`.
 
-Queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. A status that is already set is left as it is. Lists are not supported yet.
+Queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is. Lists are not supported yet.
 
 ## Project docs
 - `AGENTS.md` — rules for AI agents working in this repo

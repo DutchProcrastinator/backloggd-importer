@@ -1,4 +1,4 @@
-"""IGDB lookup: game title -> IGDB slug -> Backloggd URL. Async HTTP via httpx.
+"""IGDB lookup: game title or Steam URL -> IGDB slug -> Backloggd URL. Async HTTP via httpx.
 
 Credentials come from IGDB_CLIENT_ID / IGDB_CLIENT_SECRET (Twitch OAuth client credentials).
 """
@@ -6,8 +6,10 @@ Credentials come from IGDB_CLIENT_ID / IGDB_CLIENT_SECRET (Twitch OAuth client c
 from __future__ import annotations
 
 import difflib
+import re
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -15,6 +17,14 @@ TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 GAMES_URL = "https://api.igdb.com/v4/games"
 BACKLOGGD_GAME_URL = "https://www.backloggd.com/games/{slug}/"
 FUZZY_THRESHOLD = 0.85
+EXTERNAL_GAMES_URL = "https://api.igdb.com/v4/external_games"
+STEAM_SOURCE_ID = 1  # IGDB's external_game_source id for Steam
+# A bare number is not accepted as an app ID: some games are named with one ("1942").
+STEAM_REFERENCE = re.compile(
+    r"(?:steam:|(?:https?://)?(?:(?:store\.steampowered|steamcommunity)\.com/app|s\.team/a)/)"
+    r"(\d+)(?:[/?#]\S*)?",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +50,12 @@ def _normalize(text: str) -> str:
         else:
             words.append(ROMAN_NUMERALS.get(word, word))
     return " ".join(words)
+
+
+def steam_app_id(text: str) -> str | None:
+    """Return the app ID if `text` is a Steam game URL or `steam:<id>`, else None."""
+    found = STEAM_REFERENCE.fullmatch(text.strip())
+    return found.group(1) if found else None
 
 
 def pick_match(title: str, results: list[dict[str, str]]) -> GameMatch | None:
@@ -89,15 +105,33 @@ class IGDBClient:
             self._token_expires_at = time.monotonic() + float(data["expires_in"]) - 60
         return self._token
 
-    async def find_game(self, title: str) -> GameMatch | None:
-        """Search IGDB for `title` and return the best match, or None."""
+    async def _query(self, url: str, query: str) -> list[dict[str, Any]]:
         token = await self._access_token()
-        query = f'search "{title.replace(chr(34), "")}"; fields name,slug; limit 5;'
         resp = await self._http.post(
-            GAMES_URL,
+            url,
             headers={"Client-ID": self._client_id, "Authorization": f"Bearer {token}"},
             content=query.encode(),
         )
         resp.raise_for_status()
-        results: list[dict[str, str]] = resp.json()
-        return pick_match(title, results)
+        results: list[dict[str, Any]] = resp.json()
+        return results
+
+    async def find_game(self, title: str) -> GameMatch | None:
+        """Resolve a title or Steam reference to a game, or None if there is no match."""
+        app_id = steam_app_id(title)
+        if app_id is not None:
+            return await self.find_by_steam_id(app_id)
+        query = f'search "{title.replace(chr(34), "")}"; fields name,slug; limit 5;'
+        return pick_match(title, await self._query(GAMES_URL, query))
+
+    async def find_by_steam_id(self, app_id: str) -> GameMatch | None:
+        """Look up the game IGDB links to a Steam app ID."""
+        query = (
+            "fields game.name,game.slug; "
+            f'where external_game_source = {STEAM_SOURCE_ID} & uid = "{int(app_id)}"; limit 5;'
+        )
+        for row in await self._query(EXTERNAL_GAMES_URL, query):
+            game = row.get("game") or {}
+            if game.get("name") and game.get("slug"):
+                return GameMatch(name=game["name"], slug=game["slug"])
+        return None
