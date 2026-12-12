@@ -186,8 +186,9 @@ async def cmd_set_status(url: str, status: str) -> int:
         print("Screenshot saved to spike_failure.png", file=sys.stderr)
         await browser.close()
         return 1
+    active = await _active_state(page)
     await browser.close()
-    print(f"Set {status} on {url}. Active per play_type: {await _active_state(page)}")
+    print(f"Set {status} on {url}. Active per play_type: {active}")
     return 0
 
 
