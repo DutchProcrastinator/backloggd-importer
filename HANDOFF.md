@@ -1,15 +1,15 @@
 # HANDOFF.md
 
 ## Completed
-- All four statuses (`BackloggdBrowser.set_status`); an already-set status is never clicked.
-- Steam URLs and `steam:<id>` resolve through IGDB external games.
-- Web UI (`frontend/`), `GET /api/jobs`, retry endpoint, per-job failure reason.
-- Fixed the IGDB secret appearing in logged URLs.
+- All four statuses, Steam URLs, web UI, retry (earlier sessions).
+- Manual match review: `needs_input` state, candidate buttons, corrected title (`POST /api/jobs/{id}/resolve`).
+- Offline handling: `ready` state, IGDB matching continues, sync retried every 60 s.
 
 ## Current State
-- Ruff, 42 pytest and `npm run build` pass. Statuses and worker verified on the test profile; UI verified in Chromium.
-- Not started: lists, manual match review, offline handling, Steam wishlist/library import.
+- Ruff, 50 pytest and `npm run build` pass. Review flow checked in Chromium with live IGDB.
+- Restart a running backend and worker to pick up the changes (the database migrates itself).
+- Not started: lists, Steam wishlist/library import.
 
 ## Next Step
-- Lists: decide how a list is chosen, then inspect the "Manage lists" dialog (`#add-to-list`) on a game page.
+- Lists: create one list on the test account (`/u/MyTestAccount/lists/`), then open `#add-to-list` on a game page and record the `#list-container` markup and save request.
 - Files: `backend/backloggd.py`, `backend/app.py`, `frontend/src/App.tsx`.

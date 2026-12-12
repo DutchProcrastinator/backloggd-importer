@@ -7,7 +7,7 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 ## Planned scope
 - Import from pasted titles or Steam URLs/AppIDs
 - Fuzzy matching with a human-review fallback
-- Persistent SQLite queue with states (pending, needs input, ready, synced, failed)
+- Persistent SQLite queue with states (pending, running, needs input, ready, done, failed)
 - Offline-tolerant: Steam/IGDB work continues when Backloggd is down
 - Later: Steam wishlist and library importers
 
@@ -22,7 +22,7 @@ Backloggd has no public API, so syncing uses Playwright with your saved session.
 4. Log in to Backloggd once with `python scripts/spike_backloggd.py login` to save `storage_state.json`.
 5. Run `python -m backend.app` and, in a second terminal, `python -m backend.worker`. Open http://127.0.0.1:8787.
 
-Paste titles into the web page, pick a status and add them; failed jobs show the reason and can be retried. Or queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is. Lists are not supported yet.
+Paste titles into the web page, pick a status and add them; failed jobs show the reason and can be retried. A title without a confident IGDB match shows as `needs input`: pick one of the suggested games, or type a better title or Steam URL. If Backloggd is unreachable, matched games wait as `ready` while the rest are still matched, and syncing is retried every minute. Or queue a game with `POST /api/jobs`, for example `{"title": "Celeste", "status": "Backlog"}`. `status` is `Played` (default), `Playing`, `Backlog` or `Wishlist`. `title` can also be a Steam game URL (`https://store.steampowered.com/app/504230/`) or `steam:504230`. A status that is already set is left as it is. Lists are not supported yet.
 
 ## Project docs
 - `AGENTS.md` — rules for AI agents working in this repo

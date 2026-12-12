@@ -33,3 +33,7 @@
 - [2026-12-12] FastAPI serves `frontend/dist` when built — one process and one origin, so no CORS; Vite dev server proxies `/api`.
 - [2026-12-12] The UI polls `GET /api/jobs` every 3 s — enough for a local single-user queue, no websocket needed.
 - [2026-12-12] The IGDB token request sends credentials in the body — query strings are printed by httpx request logging.
+- [2026-12-12] Titles without a confident match become `needs_input` with up to 5 IGDB candidates instead of `failed` — the user picks one or corrects the title.
+- [2026-12-12] Matching and syncing are separate worker steps and the matched slug is stored — an outage never repeats a lookup, and a chosen candidate skips matching.
+- [2026-12-12] Unreachable pages and 5xx replies mean offline: the job becomes `ready` and syncing pauses 60 s while pending jobs are still matched — retrying is safe because a set status is never clicked.
+- [2026-12-12] Lists will be one optional existing list per batch, chosen by name — mirrors the status choice and never creates lists on the user's account.
