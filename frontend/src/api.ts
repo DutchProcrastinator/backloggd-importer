@@ -134,6 +134,9 @@ export const removeJob = (id: number): Promise<unknown> =>
 export const cancelWaiting = (): Promise<{ removed: number }> =>
   request("/api/jobs/cancel-waiting", { method: "POST" });
 
+export const clearQueue = (): Promise<{ removed: number }> =>
+  request("/api/jobs/clear", { method: "POST" });
+
 export const listBanned = (): Promise<BannedApp[]> => request<BannedApp[]>("/api/banned");
 
 export const banApp = (appid: number, name: string | null): Promise<unknown> =>

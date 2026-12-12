@@ -8,11 +8,12 @@
 - Low-rating warnings (Settings tab), "already there" notes, import summary.
 - Needs attention tab, remove/cancel queued jobs, ban list, Steam names and DLC warnings.
 - Web UI split into "Titles and URLs" and "Steam import" tabs with a shared queue.
+- Queue: Clear queue button (keeps running and stuck games). Web page moved to its own tab; Steam tab is library/wishlist only. Found games link to Steam store pages.
 - Fixed: a pasted web page in the titles box now yields its Steam links; games unknown to IGDB (mostly DLC) are left unticked.
 
 ## Current State
-- Working tree clean; `main` is in sync with `origin/main`.
-- Ruff, 90 pytest and `npm run build` passed.
+- Uncommitted: clear queue, Web page tab, Steam links (see Completed).
+- Ruff, 91 pytest and `npm run build` passed.
 - Live checks done: Steam library/wishlist fetch and queue, Steam-imported games synced to Backlog, paste import verified on a real bundle (9620), played-game skip verified live.
 - lestrades.com serves a bot check, so it is never fetched directly.
 - Restart a running backend and worker to pick up changes (the database migrates itself).

@@ -4,6 +4,7 @@ import {
   addJob,
   type BannedApp,
   cancelWaiting,
+  clearQueue as clearQueueRequest,
   getSummary,
   type Job,
   listBanned,
@@ -24,6 +25,7 @@ const POLL_MS = 3000;
 const TABS = [
   ["titles", "Titles and URLs"],
   ["steam", "Steam import"],
+  ["page", "Web page"],
   ["attention", "Needs attention"],
   ["settings", "Settings"],
 ] as const;
@@ -48,7 +50,7 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
-  // A web page pasted into the titles box, handed to the Steam import.
+  // A web page pasted into the titles box, handed to the Web page tab.
   const [page, setPage] = useState("");
 
   function pasteTitles(event: ClipboardEvent) {
@@ -56,7 +58,13 @@ export function App() {
     if (found === null) return;
     event.preventDefault();
     setPage(found);
-    setTab("steam");
+    setTab("page");
+  }
+
+  async function clearQueue() {
+    if (window.confirm("Remove every game in the queue that is not running or needs attention?")) {
+      await act(clearQueueRequest(), "Could not clear the queue.");
+    }
   }
 
   const refresh = useCallback(async () => {
@@ -199,7 +207,12 @@ export function App() {
       </form>
 
       <div hidden={tab !== "steam"}>
+        <SteamImport kind="steam" page="" onPageRead={() => undefined} onChanged={() => void refresh()} />
+      </div>
+
+      <div hidden={tab !== "page"}>
         <SteamImport
+          kind="page"
           page={page}
           onPageRead={() => setPage("")}
           onChanged={() => void refresh()}
@@ -223,11 +236,18 @@ export function App() {
       <div hidden={tab === "attention" || tab === "settings"} className="space-y-2">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lg font-semibold">Queue</h2>
-          {queued.some((job) => job.status === "pending" || job.status === "ready") && (
-            <button type="button" className="underline" onClick={cancelAll}>
-              Cancel all waiting
-            </button>
-          )}
+          <div className="flex gap-3">
+            {queued.some((job) => job.status === "pending" || job.status === "ready") && (
+              <button type="button" className="underline" onClick={cancelAll}>
+                Cancel all waiting
+              </button>
+            )}
+            {queued.length > 0 && (
+              <button type="button" className="underline" onClick={() => void clearQueue()}>
+                Clear queue
+              </button>
+            )}
+          </div>
         </div>
 
         {summary && summary.total > 0 && (

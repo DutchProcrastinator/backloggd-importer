@@ -309,6 +309,12 @@ def cancel_waiting(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> di
     return {"removed": queue.cancel_waiting(conn)}
 
 
+@app.post("/api/jobs/clear")
+def clear_queue(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+    """Empty the queue list. Running and stuck jobs stay."""
+    return {"removed": queue.clear(conn)}
+
+
 @app.get("/api/banned")
 def get_banned(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
     return queue.banned(conn)

@@ -311,6 +311,13 @@ def cancel_waiting(conn: sqlite3.Connection) -> int:
     return cursor.rowcount
 
 
+def clear(conn: sqlite3.Connection) -> int:
+    """Delete every job in the queue list except running and stuck ones. Return the count."""
+    cursor = conn.execute("DELETE FROM jobs WHERE status IN ('pending', 'ready', 'done')")
+    conn.commit()
+    return cursor.rowcount
+
+
 def ban(conn: sqlite3.Connection, app_id: int, name: str | None = None) -> None:
     """Hide a Steam app from future imports and drop its unfinished jobs."""
     with conn:

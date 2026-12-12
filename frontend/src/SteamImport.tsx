@@ -20,6 +20,8 @@ import {
 import { FIELD } from "./styles";
 
 interface Props {
+  /** "page" reads a pasted or saved web page; "steam" lists a Steam library or wishlist. */
+  kind: "page" | "steam";
   /** A web page pasted elsewhere, to read now. Empty when there is none. */
   page: string;
   onPageRead: () => void;
@@ -28,10 +30,10 @@ interface Props {
 
 type Source = "page" | SteamSource;
 
-/** Read games from a web page, Steam library or wishlist, choose some, then queue them. */
-export function SteamImport({ page, onPageRead, onChanged }: Props) {
+/** Read games from a web page or a Steam library or wishlist, choose some, then queue them. */
+export function SteamImport({ kind, page, onPageRead, onChanged }: Props) {
   const [profile, setProfile] = useState("");
-  const [source, setSource] = useState<Source>("page");
+  const [source, setSource] = useState<Source>(kind === "page" ? "page" : "library");
   const [status, setStatus] = useState<PlayStatus | "">("Backlog");
   const [list, setList] = useState("");
   const [onlyNew, setOnlyNew] = useState(true);
@@ -78,7 +80,6 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
 
   useEffect(() => {
     if (!page) return;
-    setSource("page");
     setStatus("Backlog");
     readPage(page);
     section.current?.scrollIntoView({ behavior: "smooth" });
@@ -153,34 +154,16 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
 
   return (
     <section ref={section} className="space-y-2">
-      <form onSubmit={fetchGames} className="flex flex-wrap gap-2">
-        <select
-          aria-label="Source"
-          className={FIELD}
-          value={source}
-          onChange={(e) => {
-            const next = e.target.value as Source;
-            setSource(next);
-            setStatus(next === "wishlist" ? "Wishlist" : "Backlog");
-            setGames([]);
-            setMessage("");
-          }}
-        >
-          <option value="page" className="dark:bg-slate-900">
-            Web page
-          </option>
-          <option value="library" className="dark:bg-slate-900">
-            Steam library
-          </option>
-          <option value="wishlist" className="dark:bg-slate-900">
-            Steam wishlist
-          </option>
-        </select>
-        {source === "page" ? (
-          <>
+      {kind === "page" ? (
+        <>
+          <p className="text-slate-600 dark:text-slate-400">
+            Copy the whole page (Ctrl+A, Ctrl+C) and paste it here. Copying the rendered page keeps
+            its links; a saved page's HTML source works too. Every Steam store link on it is found,
+            and you choose which games to queue.
+          </p>
+          <form className="flex flex-wrap gap-2">
             <input
               aria-label="Paste a web page"
-              placeholder="Copy the whole page (Ctrl+A, Ctrl+C), then paste here"
               className={`min-w-0 flex-1 ${FIELD}`}
               value=""
               onChange={() => undefined}
@@ -190,23 +173,42 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
               or open a saved page
               <input type="file" accept=".html,.htm,.txt" className="sr-only" onChange={openFile} />
             </label>
-          </>
-        ) : (
-          <>
-            <input
-              aria-label="Steam profile"
-              placeholder="Steam profile URL or SteamID"
-              maxLength={200}
-              className={`min-w-0 flex-1 ${FIELD}`}
-              value={profile}
-              onChange={(e) => setProfile(e.target.value)}
-            />
-            <button type="submit" disabled={busy || !profile.trim()} className="underline">
-              {busy ? "Working…" : "Fetch"}
-            </button>
-          </>
-        )}
-      </form>
+          </form>
+        </>
+      ) : (
+        <form onSubmit={fetchGames} className="flex flex-wrap gap-2">
+          <select
+            aria-label="Source"
+            className={FIELD}
+            value={source}
+            onChange={(e) => {
+              const next = e.target.value as SteamSource;
+              setSource(next);
+              setStatus(next === "wishlist" ? "Wishlist" : "Backlog");
+              setGames([]);
+              setMessage("");
+            }}
+          >
+            <option value="library" className="dark:bg-slate-900">
+              Steam library
+            </option>
+            <option value="wishlist" className="dark:bg-slate-900">
+              Steam wishlist
+            </option>
+          </select>
+          <input
+            aria-label="Steam profile"
+            placeholder="Steam profile URL or SteamID"
+            maxLength={200}
+            className={`min-w-0 flex-1 ${FIELD}`}
+            value={profile}
+            onChange={(e) => setProfile(e.target.value)}
+          />
+          <button type="submit" disabled={busy || !profile.trim()} className="underline">
+            {busy ? "Working…" : "Fetch"}
+          </button>
+        </form>
+      )}
 
       {message && <p role="status">{message}</p>}
 
@@ -248,7 +250,14 @@ export function SteamImport({ page, onPageRead, onChanged }: Props) {
                     onChange={() => toggle(g.appid)}
                   />
                   <span className="min-w-0 flex-1 break-words">
-                    {g.name ?? `Steam app ${g.appid}`}
+                    <a
+                      href={`https://store.steampowered.com/app/${g.appid}/`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      {g.name ?? `Steam app ${g.appid}`}
+                    </a>
                     {g.low_review && (
                       <span className="ml-2 text-sm text-red-700 dark:text-red-400">
                         Steam: {g.low_review}

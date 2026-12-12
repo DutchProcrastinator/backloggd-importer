@@ -38,6 +38,14 @@ def test_cancel_waiting_keeps_running_stuck_and_done(client: TestClient, db_path
     assert _states(client) == {"running", "failed", "done"}
 
 
+def test_clear_empties_the_list_but_keeps_running_and_stuck(
+    client: TestClient, db_path: Path
+) -> None:
+    _fill(db_path)
+    assert client.post("/api/jobs/clear").json() == {"removed": 3}
+    assert _states(client) == {"running", "failed"}
+
+
 def test_ban_drops_unfinished_jobs_for_that_app_only(client: TestClient, db_path: Path) -> None:
     _fill(db_path)
     for app_id in (1, 4, 5):
