@@ -1,14 +1,15 @@
 # HANDOFF.md
 
 ## Completed
-- Scaffolded project continuity docs (AGENTS.md, CLAUDE.md, TASKS.md, DECISIONS.md, README.md) and initialized the Git repository.
-- Copied the GPL-3.0 license text into `LICENSE`.
+- Project continuity docs, GPL-3.0 `LICENSE`, initial Git commit.
+- Phase 0 Playwright spike script `scripts/spike_backloggd.py` (login / dump / set-status). Lint passes; not yet run against Backloggd.
+- Local venv at `.venv` with playwright, ruff, pytest; Chromium installed.
 
 ## Current State
-- Git repo initialized on `main`; initial commit made.
-- Remote: GitHub public repo (see final report for URL once created).
-- The blueprint file `backloggd-importer-blueprint.md` was lost before this scaffold; its content is summarized in `DECISIONS.md` and `README.md`.
+- Selectors and login URL in the spike are unverified placeholders.
+- The blueprint file `backloggd-importer-blueprint.md` was lost; its content is summarized in `DECISIONS.md` and `README.md`.
 
 ## Next Step
-- Phase 0 Playwright spike (see `TASKS.md`).
-- Files to create first: `scripts/spike_backloggd.py`, `.gitignore` already covers `storage_state.json`.
+- Run `.venv/bin/python scripts/spike_backloggd.py login` (headful; log in by hand).
+- Run `dump --url <game page>` and update the selector constants in `scripts/spike_backloggd.py`.
+- Then `set-status --url <game page> --status Played`. Record results in `DECISIONS.md`.

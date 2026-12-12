@@ -26,3 +26,6 @@ storage_state.json
 *.swp
 .vscode/
 .idea/
+
+# Spike artifacts
+spike_failure.png

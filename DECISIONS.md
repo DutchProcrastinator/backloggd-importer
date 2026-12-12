@@ -4,3 +4,5 @@
 - [2026-12-12] Playwright spike before Steam/IGDB work — Backloggd has no API, so the browser automation is the main project risk.
 - [2026-12-12] Match via IGDB only; use IGDB's external-games lookup for Steam app IDs — IGDB provides the slug needed for the Backloggd URL, so the Steam Store search step is redundant.
 - [2026-12-12] One Playwright worker drains the queue — avoids concurrent browser sessions against Backloggd.
+- [2026-12-12] Spike uses headful manual login saved to `storage_state.json` — avoids storing credentials in code or env; the session file stays gitignored.
+- [2026-12-12] Phase 0 selectors are placeholders until verified live — no reliable Backloggd DOM knowledge yet; `dump` subcommand exists to discover them.
