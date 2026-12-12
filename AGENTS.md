@@ -23,7 +23,7 @@ Stack: Python 3.11+ (FastAPI, Uvicorn, SQLite, httpx, rapidfuzz, Playwright) bac
 
 ## Verification
 - Lint: `.venv/bin/ruff check backend tests scripts` (passes).
-- Tests: `.venv/bin/python -m pytest -q` (17 passing: `/api/status`, `POST /api/jobs`, worker, IGDB; shared temp-DB fixture in `tests/conftest.py`). No frontend build yet.
+- Tests: `.venv/bin/python -m pytest -q` (21 passing: `/api/status`, `POST /api/jobs`, worker, IGDB, import handler; shared temp-DB fixture in `tests/conftest.py`). No frontend build yet.
 - Run backend: `.venv/bin/python -m backend.app` (127.0.0.1:8787).
 
 ## Git

@@ -1,18 +1,26 @@
 """Single import worker: drains pending jobs one at a time, rate-limited between games.
 
-The browser step is injected as `handler` so the loop stays testable without Playwright.
+Run with `python -m backend.worker`. The browser step is injected as `handler`, so the
+loop stays testable without Playwright.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sqlite3
 from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import httpx
 
 from backend import queue
+from backend.backloggd import BackloggdBrowser
+from backend.igdb import IGDBClient
 
 log = logging.getLogger(__name__)
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 Handler = Callable[[str], Awaitable[None]]
 
@@ -54,3 +62,48 @@ async def run_worker(
                 await asyncio.wait_for(stop.wait(), timeout=idle_seconds)
             except TimeoutError:
                 pass
+
+
+def make_import_handler(igdb_client: IGDBClient, browser: BackloggdBrowser) -> Handler:
+    """Build the real job handler: title -> IGDB match -> set Played on Backloggd."""
+
+    async def handle(title: str) -> None:
+        match = await igdb_client.find_game(title)
+        if match is None:
+            raise LookupError(f"no IGDB match for {title!r}")
+        active = await browser.set_played(match.backloggd_url)
+        log.info("set Played on %s (active: %s)", match.backloggd_url, active)
+
+    return handle
+
+
+def load_env(path: Path) -> None:
+    """Load KEY=VALUE lines from a .env file into os.environ without overriding existing keys."""
+    if not path.exists():
+        return
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+async def main_async(db_path: Path | None = None) -> None:
+    """Run the worker: one browser, one IGDB client, drain the queue until interrupted."""
+    load_env(ENV_FILE)
+    conn = queue.connect(db_path) if db_path else queue.connect()
+    try:
+        async with httpx.AsyncClient(timeout=20) as http:
+            igdb_client = IGDBClient(
+                os.environ["IGDB_CLIENT_ID"], os.environ["IGDB_CLIENT_SECRET"], http
+            )
+            async with BackloggdBrowser(headless=True) as browser:
+                await run_worker(conn, make_import_handler(igdb_client, browser))
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(main_async())
