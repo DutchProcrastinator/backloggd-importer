@@ -6,3 +6,4 @@
 - [2026-12-12] One Playwright worker drains the queue — avoids concurrent browser sessions against Backloggd.
 - [2026-12-12] Spike uses headful manual login saved to `storage_state.json` — avoids storing credentials in code or env; the session file stays gitignored.
 - [2026-12-12] Phase 0 selectors are placeholders until verified live — no reliable Backloggd DOM knowledge yet; `dump` subcommand exists to discover them.
+- [2026-12-12] Spike dismisses the Google Funding Choices consent overlay (`.fc-consent-root`) by clicking "Do not consent" if shown — it intercepts clicks on the live site; rejecting is the minimal-consent choice.

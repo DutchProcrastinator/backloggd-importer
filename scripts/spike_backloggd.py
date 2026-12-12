@@ -36,6 +36,10 @@ VALID_STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishl
 # Status buttons seen in `dump` on a game page (logged in). The page has two copies
 # of each; the first visible one is clicked. Saving is not yet confirmed on the site.
 STATUS_BUTTON_SELECTOR: Final[str] = "button.button-link.btn-play"
+# Google Funding Choices consent overlay seen on the live site. It blocks clicks.
+CONSENT_BUTTON_SELECTOR: Final[str] = (
+    ".fc-consent-root button.fc-cta-do-not-consent, .fc-consent-root button.fc-cta-consent"
+)
 
 
 async def _launch(headless: bool) -> tuple[Browser, BrowserContext]:
@@ -80,7 +84,19 @@ async def cmd_dump(url: str) -> int:
     return 0
 
 
+async def _dismiss_consent(page: Page) -> None:
+    """Click the consent overlay's reject (or accept) button if it is showing."""
+    button = page.locator(f"{CONSENT_BUTTON_SELECTOR}:visible").first
+    if await button.count() == 0:
+        return
+    await button.click()
+    await page.locator(".fc-dialog-overlay").first.wait_for(
+        state="hidden", timeout=10_000
+    )
+
+
 async def _set_status(page: Page, status: str) -> None:
+    await _dismiss_consent(page)
     buttons = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status)
     await buttons.first.click()
     await page.wait_for_load_state("networkidle", timeout=15_000)
