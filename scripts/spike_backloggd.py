@@ -37,10 +37,6 @@ VALID_STATUSES: Final[tuple[str, ...]] = ("Played", "Playing", "Backlog", "Wishl
 # Status buttons seen in `dump` on a game page (logged in). The page has two copies
 # of each; the first visible one is clicked. Saving is not yet confirmed on the site.
 STATUS_BUTTON_SELECTOR: Final[str] = "button.button-link.btn-play"
-# Google Funding Choices consent overlay seen on the live site. It blocks clicks.
-CONSENT_BUTTON_SELECTOR: Final[str] = (
-    ".fc-consent-root button.fc-cta-do-not-consent, .fc-consent-root button.fc-cta-consent"
-)
 
 
 async def _launch(headless: bool) -> tuple[Browser, BrowserContext]:
@@ -86,16 +82,37 @@ async def cmd_dump(url: str) -> int:
 
 
 async def _dismiss_consent(page: Page) -> None:
-    """Dismiss the Google overlay and Backloggd's analytics banner if they are showing."""
-    button = page.locator(f"{CONSENT_BUTTON_SELECTOR}:visible").first
-    if await button.count() > 0:
-        await button.click()
-        await page.locator(".fc-dialog-overlay").first.wait_for(
-            state="hidden", timeout=10_000
+    """Remove the Google overlay and dismiss Backloggd's analytics banner if they show.
+
+    The Google overlay returns on every visit and can be invisible yet still block
+    clicks, so it is removed from the DOM rather than clicked.
+    """
+    try:
+        await page.locator(".fc-consent-root").first.wait_for(
+            state="attached", timeout=5_000
         )
+        await page.evaluate(
+            "() => document.querySelectorAll('.fc-consent-root, .fc-dialog-overlay')"
+            ".forEach(e => e.remove())"
+        )
+        print("Removed Google consent overlay.")
+    except PlaywrightError:
+        print("No Google consent overlay appeared.")
     disagree = page.get_by_role("button", name="Disagree", exact=True)
     if await disagree.count() > 0 and await disagree.first.is_visible():
         await disagree.first.click()
+
+
+async def _status_buttons_state(page: Page) -> list[str]:
+    """Return play_type of each status button; the active one is expected to differ."""
+    buttons = page.locator(STATUS_BUTTON_SELECTOR)
+    out: list[str] = []
+    for i in range(await buttons.count()):
+        el = buttons.nth(i)
+        text = (await el.inner_text()).strip()
+        play_type = await el.get_attribute("play_type") or ""
+        out.append(f"{text}: play_type={play_type!r}")
+    return out
 
 
 async def _open_status_menu(page: Page, status: str) -> None:
@@ -103,6 +120,8 @@ async def _open_status_menu(page: Page, status: str) -> None:
 
     The menu is not yet used to pick a state: its markup is still unknown.
     """
+    await _dismiss_consent(page)
+    print("Before:", *await _status_buttons_state(page), sep="\n  ")
     button = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status).first
     await button.click()
     await asyncio.sleep(1)
@@ -113,6 +132,7 @@ async def _open_status_menu(page: Page, status: str) -> None:
         ),
     )
     count = await options.count()
+    print("After:", *await _status_buttons_state(page), sep="\n  ")
     print(f"Visible menu candidates after clicking {status}: {count}")
     for i in range(min(count, 30)):
         el = options.nth(i)
