@@ -8,11 +8,10 @@
 
 ## Current State
 - Working tree clean; all commits pushed.
-- Spike set-status crashed once after the click while the page reloaded. Fix (wait for domcontentloaded) is committed but not re-run end-to-end.
+- Spike set-status verified end-to-end: exits 0, Played active per play_type (commit 739f45b fixed reading state after browser close).
 - Spike only handles Played; Playing/Backlog/Wishlist use a different menu, not implemented.
 - Backend, frontend, and pytest are not started.
 
 ## Next Step
-- Re-run: `.venv/bin/python scripts/spike_backloggd.py set-status --url https://backloggd.com/games/grand-theft-auto-vi/ --status Played` and confirm it exits 0 (Played stays set).
-- Then scaffold backend: `scripts/spike_backloggd.py` is the reference; start with `backend/` FastAPI app and `/api/status`.
+- Scaffold backend: `scripts/spike_backloggd.py` is the reference; start with `backend/` FastAPI app and `/api/status`.
 - Files: `scripts/spike_backloggd.py`, `TASKS.md`, `DECISIONS.md`.
