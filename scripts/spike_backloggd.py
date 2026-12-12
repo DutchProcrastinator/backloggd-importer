@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import sys
 from pathlib import Path
 from typing import Final
@@ -97,13 +98,28 @@ async def _dismiss_consent(page: Page) -> None:
         await disagree.first.click()
 
 
-async def _set_status(page: Page, status: str) -> None:
-    await _dismiss_consent(page)
+async def _open_status_menu(page: Page, status: str) -> None:
+    """Click the status button, which opens a menu of states, and list its options.
+
+    The menu is not yet used to pick a state: its markup is still unknown.
+    """
     button = page.locator(f"{STATUS_BUTTON_SELECTOR}:visible", has_text=status).first
-    print(f"Class before click: {await button.get_attribute('class')!r}")
     await button.click()
-    await asyncio.sleep(2)
-    print(f"Class after click:  {await button.get_attribute('class')!r}")
+    await asyncio.sleep(1)
+    options = page.locator(
+        ":visible",
+        has_text=re.compile(
+            r"^(Played|Playing|Backlog|Wishlist|Abandoned|Shelved|Beaten)$"
+        ),
+    )
+    count = await options.count()
+    print(f"Visible menu candidates after clicking {status}: {count}")
+    for i in range(min(count, 30)):
+        el = options.nth(i)
+        tag = await el.evaluate("e => e.tagName.toLowerCase()")
+        cls = await el.get_attribute("class") or ""
+        text = (await el.inner_text()).strip()
+        print(f"  <{tag} class={cls!r}> {text}")
 
 
 async def cmd_set_status(url: str, status: str) -> int:
@@ -118,7 +134,7 @@ async def cmd_set_status(url: str, status: str) -> int:
     await page.goto(url, wait_until="domcontentloaded")
     await asyncio.sleep(RATE_LIMIT_SECONDS)
     try:
-        await _set_status(page, status)
+        await _open_status_menu(page, status)
     except PlaywrightError as exc:  # spike: report the failure, do not hide it
         print(f"FAILED to set status: {type(exc).__name__}: {exc}", file=sys.stderr)
         await page.screenshot(path="spike_failure.png")
