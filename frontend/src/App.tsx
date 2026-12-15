@@ -185,7 +185,7 @@ export function App() {
           id="titles"
           rows={6}
           className={`w-full ${FIELD}`}
-          placeholder={"Celeste\nhttps://store.steampowered.com/app/1145360/"}
+          placeholder={"Celeste\nDune (1992)\nhttps://store.steampowered.com/app/1145360/"}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onPaste={pasteTitles}

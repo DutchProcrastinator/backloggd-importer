@@ -41,7 +41,17 @@ class GameMatch:
         return BACKLOGGD_GAME_URL.format(slug=self.slug)
 
 
-ROMAN_NUMERALS = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+ROMAN_NUMERALS = {
+    "ii": "2",
+    "iii": "3",
+    "iv": "4",
+    "v": "5",
+    "vi": "6",
+    "vii": "7",
+    "viii": "8",
+    "ix": "9",
+    "x": "10",
+}
 ALIASES = {"gta": "grand theft auto"}
 
 
@@ -54,6 +64,17 @@ def _normalize(text: str) -> str:
         else:
             words.append(ROMAN_NUMERALS.get(word, word))
     return " ".join(words)
+
+
+YEAR_SUFFIX = re.compile(r"^(?P<title>.*\S)\s*[(\[](?P<year>(?:19|20)\d{2})[)\]]$")
+
+
+def split_year(text: str) -> tuple[str, int | None]:
+    """Split "Dune (1992)" into ("Dune", 1992); a title without a trailing year is unchanged."""
+    found = YEAR_SUFFIX.match(text.strip())
+    if found is None:
+        return text.strip(), None
+    return found.group("title"), int(found.group("year"))
 
 
 def steam_app_id(text: str) -> str | None:
@@ -142,16 +163,43 @@ class IGDBClient:
         app_id = steam_app_id(title)
         if app_id is not None:
             return Lookup(await self.find_by_steam_id(app_id))
-        results = await self._search(title)
+        title, year = split_year(title)
+        results = [
+            r for r in await self._search(title) if r.get("name") and r.get("slug")
+        ]
+        everything = tuple(_game(r) for r in results)
+        if year is not None:
+            # IGDB and Backloggd can disagree on the year by one (regional releases).
+            for tolerance in (0, 1):
+                near = [
+                    r
+                    for r, g in zip(results, everything, strict=True)
+                    if g.year is not None and abs(g.year - year) <= tolerance
+                ]
+                match = pick_match(title, near)
+                if match is not None:
+                    return Lookup(match)
+            return Lookup(
+                None,
+                everything,
+                reason=f"no match for {title} from {year}; pick a game",
+            )
+        same = {
+            g.slug: g
+            for r, g in zip(results, everything, strict=True)
+            if _normalize(r["name"]) == _normalize(title)
+        }
+        if len(same) > 1:
+            return Lookup(
+                None,
+                tuple(same.values()),
+                reason=f"several games are named {title}; pick one (or add a year: {title} (1993))",
+            )
         match = pick_match(title, results)
-        if match is not None:
-            return Lookup(match)
-        return Lookup(None, tuple(_game(r) for r in results if r.get("name") and r.get("slug")))
+        return Lookup(match) if match is not None else Lookup(None, everything)
 
     async def _search(self, title: str) -> list[dict[str, Any]]:
-        query = (
-            f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 5;'
-        )
+        query = f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 10;'
         return await self._query(GAMES_URL, query)
 
     async def suggest(self, titles: list[str], limit: int = 8) -> tuple[GameMatch, ...]:

@@ -10,7 +10,9 @@ import pytest
 from backend import igdb
 
 
-def _mock_http(games: list[dict[str, object]], calls: list[httpx.Request]) -> httpx.AsyncClient:
+def _mock_http(
+    games: list[dict[str, object]], calls: list[httpx.Request]
+) -> httpx.AsyncClient:
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         if request.url.host == "id.twitch.tv":
@@ -21,7 +23,10 @@ def _mock_http(games: list[dict[str, object]], calls: list[httpx.Request]) -> ht
 
 
 def test_pick_match_prefers_exact_name_ignoring_case() -> None:
-    results = [{"name": "Hades II", "slug": "hades-ii"}, {"name": "hades", "slug": "hades"}]
+    results = [
+        {"name": "Hades II", "slug": "hades-ii"},
+        {"name": "hades", "slug": "hades"},
+    ]
     match = igdb.pick_match("Hades", results)
     assert match is not None and match.slug == "hades"
 
@@ -93,19 +98,25 @@ def test_steam_app_id_reads_urls_and_prefix(text: str) -> None:
     assert igdb.steam_app_id(text) == "1145360"
 
 
-@pytest.mark.parametrize("text", ["1942", "Hades", "https://store.steampowered.com/sub/123/"])
+@pytest.mark.parametrize(
+    "text", ["1942", "Hades", "https://store.steampowered.com/sub/123/"]
+)
 def test_steam_app_id_ignores_titles_and_non_game_links(text: str) -> None:
     assert igdb.steam_app_id(text) is None
 
 
 def test_find_game_resolves_steam_url_through_external_games() -> None:
     calls: list[httpx.Request] = []
-    rows: list[dict[str, object]] = [{"uid": "1145360", "game": {"name": "Hades", "slug": "hades--1"}}]
+    rows: list[dict[str, object]] = [
+        {"uid": "1145360", "game": {"name": "Hades", "slug": "hades--1"}}
+    ]
 
     async def main() -> igdb.Lookup:
         async with _mock_http(rows, calls) as http:
             client = igdb.IGDBClient("id", "secret", http)
-            return await client.find_game("https://store.steampowered.com/app/1145360/Hades/")
+            return await client.find_game(
+                "https://store.steampowered.com/app/1145360/Hades/"
+            )
 
     match = asyncio.run(main()).match
     assert match is not None and match.slug == "hades--1"
@@ -118,7 +129,9 @@ def test_find_game_returns_none_for_unknown_steam_id() -> None:
 
     async def main() -> igdb.Lookup:
         async with _mock_http([], calls) as http:
-            return await igdb.IGDBClient("id", "secret", http).find_game("steam:999999999")
+            return await igdb.IGDBClient("id", "secret", http).find_game(
+                "steam:999999999"
+            )
 
     assert asyncio.run(main()) == igdb.Lookup(None)
 
@@ -134,4 +147,54 @@ def test_find_game_offers_candidates_when_unsure() -> None:
 
     found = asyncio.run(main())
     assert found.match is None
-    assert found.candidates == (igdb.GameMatch(name="Hades II", slug="hades-ii", year=2025),)
+    assert found.candidates == (
+        igdb.GameMatch(name="Hades II", slug="hades-ii", year=2025),
+    )
+
+
+DOOMS: list[dict[str, object]] = [
+    {"name": "Doom", "slug": "doom--1", "first_release_date": 1016582400},  # 2002-03
+    {"name": "Doom", "slug": "doom", "first_release_date": 738892800},  # 1993-06
+    {"name": "Doom", "slug": "doom-2016", "first_release_date": 1463097600},
+]
+
+
+def _find(title: str, rows: list[dict[str, object]]) -> igdb.Lookup:
+    async def main() -> igdb.Lookup:
+        async with _mock_http(rows, []) as http:
+            return await igdb.IGDBClient("id", "secret", http).find_game(title)
+
+    return asyncio.run(main())
+
+
+def test_split_year_reads_parentheses_and_brackets() -> None:
+    assert igdb.split_year("Dune (1992)") == ("Dune", 1992)
+    assert igdb.split_year("Dune[1992]") == ("Dune", 1992)
+    assert igdb.split_year("Dune II") == ("Dune II", None)
+    assert igdb.split_year("Blade Runner (Remastered)") == (
+        "Blade Runner (Remastered)",
+        None,
+    )
+
+
+def test_find_game_uses_year_to_choose_between_same_names() -> None:
+    match = _find("Doom (1993)", DOOMS).match
+    assert match is not None and match.slug == "doom"
+    match = _find("Doom (2016)", DOOMS).match
+    assert match is not None and match.slug == "doom-2016"
+
+
+def test_find_game_year_allows_one_year_difference() -> None:
+    match = _find("Doom (1994)", DOOMS).match
+    assert match is not None and match.slug == "doom"
+
+
+def test_find_game_asks_when_same_name_has_no_year() -> None:
+    found = _find("Doom", DOOMS)
+    assert found.match is None and len(found.candidates) == 3
+    assert found.reason is not None and "year" in found.reason
+
+
+def test_find_game_wrong_year_offers_candidates() -> None:
+    found = _find("Doom (1980)", DOOMS)
+    assert found.match is None and len(found.candidates) == 3
