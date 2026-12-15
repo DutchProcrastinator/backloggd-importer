@@ -43,7 +43,9 @@ Store = Callable[[list[int]], Awaitable[dict[int, StoreItem]]]
 
 @dataclass(frozen=True)
 class Synced:
-    outcome: str  # added, already (nothing to change) or skipped (left alone on purpose)
+    outcome: (
+        str  # added, already (nothing to change) or skipped (left alone on purpose)
+    )
     note: str | None = None
 
 
@@ -78,7 +80,9 @@ async def process_next(
             found = await resolve(title)
             if found.match is None:
                 reason = found.reason or (
-                    "pick a game or correct the title" if found.candidates else "no IGDB match"
+                    "pick a game or correct the title"
+                    if found.candidates
+                    else "no IGDB match"
                 )
                 candidates = [asdict(c) for c in found.candidates]
                 queue.set_needs_input(conn, job_id, candidates, reason, found.name)
@@ -89,7 +93,9 @@ async def process_next(
             queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
             return Outcome.PROCESSED
         if check is not None and not row["force"]:
-            warning = await check(str(slug), title, str(row["play_status"]), bool(row["only_new"]))
+            warning = await check(
+                str(slug), title, str(row["play_status"]), bool(row["only_new"])
+            )
             if warning:
                 queue.hold(conn, job_id, warning)
                 return Outcome.PROCESSED
@@ -97,14 +103,18 @@ async def process_next(
             str(slug), str(row["play_status"]), row["list_name"], bool(row["only_new"])
         )
     except BackloggdOfflineError as exc:
-        log.warning("job %s waits, Backloggd is unreachable: %s", job_id, _first_line(exc))
+        log.warning(
+            "job %s waits, Backloggd is unreachable: %s", job_id, _first_line(exc)
+        )
         queue.set_status(conn, job_id, "ready", OFFLINE_REASON)
         return Outcome.OFFLINE
     except Exception as exc:
         log.exception("job %s failed: %s", job_id, title)
         queue.set_status(conn, job_id, "failed", _first_line(exc))
     else:
-        queue.set_done(conn, job_id, *((synced.outcome, synced.note) if synced else (None, None)))
+        queue.set_done(
+            conn, job_id, *((synced.outcome, synced.note) if synced else (None, None))
+        )
     return Outcome.PROCESSED
 
 
@@ -168,11 +178,16 @@ async def describe_unlinked(
             titles.append(parent.name)
         of = f" for {parent.name}" if parent else ""
         reason = f"Probably unwanted: Steam lists this as DLC{of}"
-    return Lookup(None, await igdb_client.suggest(titles), name=item.name, reason=reason)
+    return Lookup(
+        None, await igdb_client.suggest(titles), name=item.name, reason=reason
+    )
 
 
 def make_rating_check(
-    conn: sqlite3.Connection, igdb_client: IGDBClient, browser: BackloggdBrowser, store: Store
+    conn: sqlite3.Connection,
+    igdb_client: IGDBClient,
+    browser: BackloggdBrowser,
+    store: Store,
 ) -> Check:
     """Hold low-rated games, and warn about them, before anything is changed.
 
@@ -193,7 +208,9 @@ def make_rating_check(
             found.append(f"Steam reviews are {label}")
         return found
 
-    async def check(slug: str, title: str, play_status: str, only_new: bool) -> str | None:
+    async def check(
+        slug: str, title: str, play_status: str, only_new: bool
+    ) -> str | None:
         settings = queue.get_settings(conn)
         max_score = int(settings["max_steam_score"])
         min_rating = settings["min_backloggd_rating"]
@@ -208,7 +225,9 @@ def make_rating_check(
         if play_status in active or (only_new and {"Played", "Playing"} & set(active)):
             return None
         if min_rating and rating is not None and rating < min_rating:
-            warnings.insert(0, f"Backloggd rating {rating:.1f} (your minimum is {min_rating:g})")
+            warnings.insert(
+                0, f"Backloggd rating {rating:.1f} (your minimum is {min_rating:g})"
+            )
         return "Check before adding: " + "; ".join(warnings) if warnings else None
 
     return check
@@ -226,11 +245,17 @@ def make_import_handlers(
         found = await igdb_client.find_game(title)
         app_id = steam_app_id(title)
         if found.match is None and app_id is not None and store is not None:
-            allow_dlc = bool(conn is not None and queue.get_settings(conn)["import_dlc"])
-            return await describe_unlinked(igdb_client, store, int(app_id), allow_dlc=allow_dlc)
+            allow_dlc = bool(
+                conn is not None and queue.get_settings(conn)["import_dlc"]
+            )
+            return await describe_unlinked(
+                igdb_client, store, int(app_id), allow_dlc=allow_dlc
+            )
         return found
 
-    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> Synced:
+    async def sync(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> Synced:
         url = BACKLOGGD_GAME_URL.format(slug=slug)
         notes: list[str] = []
         added = skipped = False
@@ -289,7 +314,10 @@ async def main_async(db_path: Path | None = None) -> None:
             async with BackloggdBrowser(headless=True) as browser:
                 recovered = queue.requeue_running(conn)
                 if recovered:
-                    log.info("requeued %s job(s) left running by a previous crash", recovered)
+                    log.info(
+                        "requeued %s job(s) left running by a previous crash", recovered
+                    )
+
                 def store(ids: list[int]) -> Awaitable[dict[int, StoreItem]]:
                     return store_items(http, ids)
 

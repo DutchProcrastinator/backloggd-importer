@@ -34,7 +34,11 @@ RESPONSES: dict[str, dict[str, Any]] = {
         ],
     },
     "GetWishlist": {
-        "items": [{"appid": 3, "priority": 0}, {"appid": 2, "priority": 2}, {"appid": 1, "priority": 1}]
+        "items": [
+            {"appid": 3, "priority": 0},
+            {"appid": 2, "priority": 2},
+            {"appid": 1, "priority": 1},
+        ]
     },
 }
 
@@ -59,7 +63,12 @@ def _run[T](
 
 @pytest.mark.parametrize(
     "profile",
-    [STEAM_ID, f"https://steamcommunity.com/profiles/{STEAM_ID}/", "steamcommunity.com/id/me", "me"],
+    [
+        STEAM_ID,
+        f"https://steamcommunity.com/profiles/{STEAM_ID}/",
+        "steamcommunity.com/id/me",
+        "me",
+    ],
 )
 def test_resolve_steam_id(profile: str) -> None:
     assert _run(lambda s: s.resolve_steam_id(profile)) == STEAM_ID
@@ -108,7 +117,9 @@ def steam_api(client: TestClient) -> Iterator[TestClient]:
             if request.url.host == "api.steampowered.com":
                 return _handler(request)
             if request.url.host == "id.twitch.tv":
-                return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+                return httpx.Response(
+                    200, json={"access_token": "t", "expires_in": 3600}
+                )
             return httpx.Response(200, json=[{"uid": "1", "game": {"name": "Hades"}}])
 
         return httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -120,21 +131,41 @@ def steam_api(client: TestClient) -> Iterator[TestClient]:
     yield client
 
 
-def test_preview_names_wishlist_games_from_igdb_and_queues_nothing(steam_api: TestClient) -> None:
-    response = steam_api.post("/api/steam/preview", json={"profile": "me", "source": "wishlist"})
+def test_preview_names_wishlist_games_from_igdb_and_queues_nothing(
+    steam_api: TestClient,
+) -> None:
+    response = steam_api.post(
+        "/api/steam/preview", json={"profile": "me", "source": "wishlist"}
+    )
     assert response.status_code == 200
-    assert [g["name"] for g in response.json()["games"]] == ["Hades", "Extra Pack", None]
+    assert [g["name"] for g in response.json()["games"]] == [
+        "Hades",
+        "Extra Pack",
+        None,
+    ]
     assert steam_api.get("/api/jobs").json() == []
 
 
 def test_import_queues_by_app_id_and_skips_repeats(client: TestClient) -> None:
-    body = {"games": [{"appid": 20, "name": "Played"}, {"appid": 10}], "status": "Backlog"}
-    assert client.post("/api/steam/import", json=body).json() == {"added": 2, "skipped": 0}
-    assert client.post("/api/steam/import", json=body).json() == {"added": 0, "skipped": 2}
+    body = {
+        "games": [{"appid": 20, "name": "Played"}, {"appid": 10}],
+        "status": "Backlog",
+    }
+    assert client.post("/api/steam/import", json=body).json() == {
+        "added": 2,
+        "skipped": 0,
+    }
+    assert client.post("/api/steam/import", json=body).json() == {
+        "added": 0,
+        "skipped": 2,
+    }
     other_status = {**body, "status": "Wishlist"}
     assert client.post("/api/steam/import", json=other_status).json()["added"] == 2
     jobs = client.get("/api/jobs").json()
-    assert {(j["title"], j["name"]) for j in jobs} == {("steam:20", "Played"), ("steam:10", None)}
+    assert {(j["title"], j["name"]) for j in jobs} == {
+        ("steam:20", "Played"),
+        ("steam:10", None),
+    }
 
 
 def test_import_needs_a_status_or_list(client: TestClient) -> None:
@@ -168,7 +199,11 @@ def test_links_are_read_from_a_page_in_order_without_repeats() -> None:
 
 def test_links_endpoint_names_games_and_queues_nothing(steam_api: TestClient) -> None:
     body = steam_api.post("/api/steam/links", json={"text": PAGE}).json()
-    assert [(g["appid"], g["name"]) for g in body["games"]] == [(1, "Hades"), (2, "Extra Pack"), (3, None)]
+    assert [(g["appid"], g["name"]) for g in body["games"]] == [
+        (1, "Hades"),
+        (2, "Extra Pack"),
+        (3, None),
+    ]
     assert [(g["known"], g["dlc"]) for g in body["games"]] == [
         (True, False),
         (False, True),
@@ -178,11 +213,20 @@ def test_links_endpoint_names_games_and_queues_nothing(steam_api: TestClient) ->
     assert steam_api.get("/api/jobs").json() == []
 
 
-def test_banned_apps_are_hidden_and_not_queued_until_unbanned(steam_api: TestClient) -> None:
-    assert steam_api.post("/api/banned", json={"appid": 2, "name": "Extra Pack"}).status_code == 201
+def test_banned_apps_are_hidden_and_not_queued_until_unbanned(
+    steam_api: TestClient,
+) -> None:
+    assert (
+        steam_api.post(
+            "/api/banned", json={"appid": 2, "name": "Extra Pack"}
+        ).status_code
+        == 201
+    )
     links = steam_api.post("/api/steam/links", json={"text": PAGE}).json()
     assert ([g["appid"] for g in links["games"]], links["banned"]) == ([1, 3], 1)
-    preview = steam_api.post("/api/steam/preview", json={"profile": "me", "source": "wishlist"})
+    preview = steam_api.post(
+        "/api/steam/preview", json={"profile": "me", "source": "wishlist"}
+    )
     assert [g["appid"] for g in preview.json()["games"]] == [1, 3]
     body = {"games": [{"appid": 1}, {"appid": 2}]}
     assert steam_api.post("/api/steam/import", json=body).json()["added"] == 1

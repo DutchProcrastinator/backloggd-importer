@@ -56,10 +56,14 @@ class BackloggdBrowser:
 
     async def __aenter__(self) -> Self:
         if not self._state_file.exists():
-            raise BackloggdSessionError("No storage_state.json. Run the spike `login` first.")
+            raise BackloggdSessionError(
+                "No storage_state.json. Run the spike `login` first."
+            )
         self._pw = await async_playwright().start()
         self._browser = await self._pw.chromium.launch(headless=self._headless)
-        self._context = await self._browser.new_context(storage_state=str(self._state_file))
+        self._context = await self._browser.new_context(
+            storage_state=str(self._state_file)
+        )
         return self
 
     async def __aexit__(
@@ -73,7 +77,9 @@ class BackloggdBrowser:
         if self._pw is not None:
             await self._pw.stop()
 
-    async def set_status(self, url: str, status: str, unless: tuple[str, ...] = ()) -> bool | str:
+    async def set_status(
+        self, url: str, status: str, unless: tuple[str, ...] = ()
+    ) -> bool | str:
         """Set a status on the game page. Return False if it was already set.
 
         If a status in `unless` is set, nothing is clicked and its name is returned.
@@ -95,7 +101,9 @@ class BackloggdBrowser:
             _raise_if_server_error(response)
             body = await response.json()
             if body.get("action") is not True:
-                raise BackloggdSessionError(f"Backloggd did not confirm {status!r}: {body!r}")
+                raise BackloggdSessionError(
+                    f"Backloggd did not confirm {status!r}: {body!r}"
+                )
             return True
 
     async def inspect(self, url: str) -> tuple[float | None, tuple[str, ...]]:
@@ -136,10 +144,16 @@ class BackloggdBrowser:
             entries = page.locator("#list-container label.list-entry")
             titles = await entries.locator(".list-entry-title").all_inner_texts()
             wanted = list_name.strip().casefold()
-            matches = [i for i, title in enumerate(titles) if title.strip().casefold() == wanted]
+            matches = [
+                i
+                for i, title in enumerate(titles)
+                if title.strip().casefold() == wanted
+            ]
             if len(matches) != 1:
                 problem = "no list" if not matches else "more than one list"
-                raise BackloggdSessionError(f"{problem} named {list_name!r} on your profile")
+                raise BackloggdSessionError(
+                    f"{problem} named {list_name!r} on your profile"
+                )
             entry = entries.nth(matches[0])
             box_id = await entry.get_attribute("for")
             if await page.locator(f"#{box_id}").is_checked():
@@ -159,13 +173,17 @@ class BackloggdBrowser:
     async def _game_page(self, url: str, action: str) -> AsyncIterator[Page]:
         """Open the game page and turn Playwright failures into session errors."""
         if self._context is None:
-            raise BackloggdSessionError("BackloggdBrowser must be used as an async context manager.")
+            raise BackloggdSessionError(
+                "BackloggdBrowser must be used as an async context manager."
+            )
         page = await self._context.new_page()
         try:
             try:
                 loaded = await page.goto(url, wait_until="domcontentloaded")
             except PlaywrightError as exc:
-                raise BackloggdOfflineError(f"could not reach Backloggd: {exc}") from exc
+                raise BackloggdOfflineError(
+                    f"could not reach Backloggd: {exc}"
+                ) from exc
             if loaded is not None:
                 _raise_if_server_error(loaded)
             await _dismiss_consent(page)
@@ -200,7 +218,9 @@ def _is_list_post(response: Response) -> bool:
 
 
 def _is_log_post(response: Response) -> bool:
-    return response.request.method == "POST" and response.url.rstrip("/").endswith("/log")
+    return response.request.method == "POST" and response.url.rstrip("/").endswith(
+        "/log"
+    )
 
 
 async def _dismiss_consent(page: Page) -> None:

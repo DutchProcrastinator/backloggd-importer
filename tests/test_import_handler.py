@@ -28,7 +28,9 @@ class FakeBrowser:
         self.calls: list[tuple[str, str]] = []
         self.blocked_by = ""
 
-    async def set_status(self, url: str, status: str, unless: tuple[str, ...] = ()) -> bool | str:
+    async def set_status(
+        self, url: str, status: str, unless: tuple[str, ...] = ()
+    ) -> bool | str:
         self.calls.append((url, status))
         return self.blocked_by if self.blocked_by in unless else True
 
@@ -37,7 +39,9 @@ class FakeBrowser:
         return True
 
 
-def _process(db_path: Path, found: Lookup, browser: FakeBrowser) -> list[dict[str, Any]]:
+def _process(
+    db_path: Path, found: Lookup, browser: FakeBrowser
+) -> list[dict[str, Any]]:
     conn = queue.connect(db_path)
     queue.enqueue(conn, "Hades", "Wishlist")
     steps = worker.make_import_handlers(FakeIGDB(found), browser)  # type: ignore[arg-type]
@@ -55,7 +59,8 @@ def test_match_sets_status_on_the_game_page(db_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("play_status", "expected"), [("Backlog", ["Backlog", "list:Test"]), ("", ["list:Test"])]
+    ("play_status", "expected"),
+    [("Backlog", ["Backlog", "list:Test"]), ("", ["list:Test"])],
 )
 def test_list_is_added_with_or_without_a_status(
     db_path: Path, play_status: str, expected: list[str]
@@ -70,7 +75,9 @@ def test_list_is_added_with_or_without_a_status(
     assert [action for _, action in browser.calls] == expected
 
 
-@pytest.mark.parametrize(("only_new", "note"), [(True, "already Played"), (False, None)])
+@pytest.mark.parametrize(
+    ("only_new", "note"), [(True, "already Played"), (False, None)]
+)
 def test_only_new_leaves_a_played_game_alone_but_still_lists_it(
     db_path: Path, only_new: bool, note: str | None
 ) -> None:
@@ -94,7 +101,9 @@ def test_unsure_match_waits_for_input_with_candidates(db_path: Path) -> None:
     jobs = _process(db_path, found, browser)
     assert browser.calls == []
     assert jobs[0]["status"] == "needs_input"
-    assert jobs[0]["candidates"] == [{"name": "Hades II", "slug": "hades-ii", "year": 2025}]
+    assert jobs[0]["candidates"] == [
+        {"name": "Hades II", "slug": "hades-ii", "year": 2025, "platforms": []}
+    ]
 
 
 def test_no_results_waits_for_a_corrected_title(db_path: Path) -> None:
@@ -102,7 +111,9 @@ def test_no_results_waits_for_a_corrected_title(db_path: Path) -> None:
     assert (jobs[0]["status"], jobs[0]["error"]) == ("needs_input", "no IGDB match")
 
 
-def test_unlinked_steam_dlc_gets_its_name_a_warning_and_suggestions(db_path: Path) -> None:
+def test_unlinked_steam_dlc_gets_its_name_a_warning_and_suggestions(
+    db_path: Path,
+) -> None:
     class Unlinked(FakeIGDB):
         async def suggest(self, titles: list[str]) -> tuple[GameMatch, ...]:
             assert titles == ["Hades - Extra Pack", "Hades"]
@@ -123,9 +134,13 @@ def test_unlinked_steam_dlc_gets_its_name_a_warning_and_suggestions(db_path: Pat
     assert [c["slug"] for c in job["candidates"]] == ["hades--1"]
 
 
-def test_load_env_sets_missing_keys_without_overriding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_env_sets_missing_keys_without_overriding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     env = tmp_path / ".env"
-    env.write_text('# comment\nIGDB_CLIENT_ID="abc"\nIGDB_CLIENT_SECRET=xyz\n\nBROKEN_LINE\n')
+    env.write_text(
+        '# comment\nIGDB_CLIENT_ID="abc"\nIGDB_CLIENT_SECRET=xyz\n\nBROKEN_LINE\n'
+    )
     monkeypatch.setenv("IGDB_CLIENT_SECRET", "keep-me")
     monkeypatch.delenv("IGDB_CLIENT_ID", raising=False)
     load_env(env)

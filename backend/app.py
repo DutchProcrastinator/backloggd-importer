@@ -120,7 +120,9 @@ def get_steam(http: Annotated[httpx.AsyncClient, Depends(get_http)]) -> SteamCli
     return SteamClient(key, http)
 
 
-def get_igdb(http: Annotated[httpx.AsyncClient, Depends(get_http)]) -> IGDBClient | None:
+def get_igdb(
+    http: Annotated[httpx.AsyncClient, Depends(get_http)],
+) -> IGDBClient | None:
     """IGDB is only used to name wishlist entries, so it is optional here."""
     load_env()
     client_id = os.environ.get("IGDB_CLIENT_ID")
@@ -266,7 +268,9 @@ def steam_import(
 
 
 @app.get("/api/jobs")
-def get_jobs(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
+def get_jobs(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> list[dict[str, Any]]:
     """The newest jobs, for the web UI."""
     return queue.list_jobs(conn)
 
@@ -305,18 +309,24 @@ def remove_job(
 ) -> dict[str, int]:
     """Drop a job from the queue. Nothing changes on Backloggd."""
     if not queue.remove(conn, job_id):
-        raise HTTPException(status_code=409, detail="job is being imported or no longer exists")
+        raise HTTPException(
+            status_code=409, detail="job is being imported or no longer exists"
+        )
     return {"id": job_id}
 
 
 @app.post("/api/jobs/cancel-waiting")
-def cancel_waiting(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+def cancel_waiting(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
     """Drop all pending and ready jobs, to undo a large mistaken import."""
     return {"removed": queue.cancel_waiting(conn)}
 
 
 @app.post("/api/jobs/clear")
-def clear_queue(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+def clear_queue(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
     """Empty the queue list. Running and stuck jobs stay."""
     return {"removed": queue.clear(conn)}
 
@@ -329,14 +339,18 @@ def get_lists(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[st
 
 
 @app.post("/api/lists/refresh", status_code=202)
-def refresh_lists(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, bool]:
+def refresh_lists(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, bool]:
     """Ask the worker to re-read the list names. Needs the worker running."""
     queue.request_list_refresh(conn)
     return {"requested": True}
 
 
 @app.get("/api/banned")
-def get_banned(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> list[dict[str, Any]]:
+def get_banned(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> list[dict[str, Any]]:
     return queue.banned(conn)
 
 
@@ -366,17 +380,23 @@ def approve_job(
 ) -> dict[str, Any]:
     """Import a low-rated game anyway."""
     if not queue.approve(conn, job_id):
-        raise HTTPException(status_code=409, detail="that job is not waiting for approval")
+        raise HTTPException(
+            status_code=409, detail="that job is not waiting for approval"
+        )
     return {"id": job_id, "status": "pending"}
 
 
 @app.get("/api/summary")
-def get_summary(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, int]:
+def get_summary(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, int]:
     return queue.batch_summary(conn)
 
 
 @app.get("/api/settings")
-def get_settings(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> dict[str, float]:
+def get_settings(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+) -> dict[str, float]:
     return queue.get_settings(conn)
 
 
@@ -396,7 +416,9 @@ SERVICES = {
     "backloggd": "https://www.backloggd.com/",
 }
 HEALTH_TTL = 20.0
-_health: dict[str, tuple[float, bool, int | None]] = {}  # service -> (checked at, online, ms)
+_health: dict[
+    str, tuple[float, bool, int | None]
+] = {}  # service -> (checked at, online, ms)
 
 
 @app.get("/api/health/{service}")

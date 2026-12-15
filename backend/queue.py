@@ -63,16 +63,28 @@ def _migrate(conn: sqlite3.Connection) -> None:
     """Add columns that databases created by earlier versions lack."""
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
     if "play_status" not in columns:
-        conn.execute("ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'")
+        conn.execute(
+            "ALTER TABLE jobs ADD COLUMN play_status TEXT NOT NULL DEFAULT 'Played'"
+        )
         conn.commit()
     if "only_new" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN only_new INTEGER NOT NULL DEFAULT 0")
         conn.commit()
     for column in ("held", "force"):
         if column not in columns:
-            conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+            conn.execute(
+                f"ALTER TABLE jobs ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"
+            )
             conn.commit()
-    for column in ("error", "slug", "candidates", "list_name", "name", "batch", "outcome"):
+    for column in (
+        "error",
+        "slug",
+        "candidates",
+        "list_name",
+        "name",
+        "batch",
+        "outcome",
+    ):
         if column not in columns:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
             conn.commit()
@@ -124,7 +136,9 @@ def enqueue_games(
     return added
 
 
-def claim_next(conn: sqlite3.Connection, *, include_ready: bool = True) -> sqlite3.Row | None:
+def claim_next(
+    conn: sqlite3.Connection, *, include_ready: bool = True
+) -> sqlite3.Row | None:
     """Atomically move the oldest waiting job to running and return it (or None).
 
     `include_ready=False` skips matched jobs, for when Backloggd is unreachable.
@@ -155,7 +169,9 @@ def set_status(
     conn: sqlite3.Connection, job_id: int, status: str, error: str | None = None
 ) -> None:
     """Set a job's status (used by the worker to record the outcome)."""
-    conn.execute("UPDATE jobs SET status = ?, error = ? WHERE id = ?", (status, error, job_id))
+    conn.execute(
+        "UPDATE jobs SET status = ?, error = ? WHERE id = ?", (status, error, job_id)
+    )
     conn.commit()
 
 
@@ -199,7 +215,10 @@ DEFAULT_SETTINGS: dict[str, float] = {
 
 
 def get_settings(conn: sqlite3.Connection) -> dict[str, float]:
-    saved = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM settings")}
+    saved = {
+        row["key"]: row["value"]
+        for row in conn.execute("SELECT key, value FROM settings")
+    }
     return {key: saved.get(key, default) for key, default in DEFAULT_SETTINGS.items()}
 
 
@@ -308,7 +327,9 @@ def list_jobs(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]
 
 def remove(conn: sqlite3.Connection, job_id: int) -> bool:
     """Delete a job. False if it does not exist or the worker is busy with it."""
-    cursor = conn.execute("DELETE FROM jobs WHERE id = ? AND status != 'running'", (job_id,))
+    cursor = conn.execute(
+        "DELETE FROM jobs WHERE id = ? AND status != 'running'", (job_id,)
+    )
     conn.commit()
     return cursor.rowcount == 1
 
@@ -322,7 +343,9 @@ def cancel_waiting(conn: sqlite3.Connection) -> int:
 
 def clear(conn: sqlite3.Connection) -> int:
     """Delete every job in the queue list except running and stuck ones. Return the count."""
-    cursor = conn.execute("DELETE FROM jobs WHERE status IN ('pending', 'ready', 'done')")
+    cursor = conn.execute(
+        "DELETE FROM jobs WHERE status IN ('pending', 'ready', 'done')"
+    )
     conn.commit()
     return cursor.rowcount
 
@@ -336,7 +359,9 @@ def cached_list_names(conn: sqlite3.Connection) -> tuple[list[str], str | None]:
         row["name"]
         for row in conn.execute("SELECT name FROM list_names ORDER BY position")
     ]
-    row = conn.execute("SELECT fetched_at FROM list_cache_state WHERE id = 1").fetchone()
+    row = conn.execute(
+        "SELECT fetched_at FROM list_cache_state WHERE id = 1"
+    ).fetchone()
     return names, row["fetched_at"] if row else None
 
 
@@ -392,7 +417,9 @@ def ban(conn: sqlite3.Connection, app_id: int, name: str | None = None) -> None:
             "SELECT id, title FROM jobs WHERE status NOT IN ('running', 'done')"
         ).fetchall()
         doomed = [(r["id"],) for r in rows if steam_app_id(r["title"]) == str(app_id)]
-        conn.executemany("DELETE FROM jobs WHERE id = ? AND status != 'running'", doomed)
+        conn.executemany(
+            "DELETE FROM jobs WHERE id = ? AND status != 'running'", doomed
+        )
 
 
 def unban(conn: sqlite3.Connection, app_id: int) -> bool:
@@ -403,7 +430,9 @@ def unban(conn: sqlite3.Connection, app_id: int) -> bool:
 
 def banned(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Banned Steam apps, newest first."""
-    rows = conn.execute("SELECT appid, name FROM banned_apps ORDER BY created_at DESC, appid")
+    rows = conn.execute(
+        "SELECT appid, name FROM banned_apps ORDER BY created_at DESC, appid"
+    )
     return [dict(row) for row in rows]
 
 
@@ -419,5 +448,7 @@ def retry(conn: sqlite3.Connection, job_id: int) -> bool:
 
 def count_by_status(conn: sqlite3.Connection) -> dict[str, int]:
     """Return how many jobs exist per status."""
-    rows = conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").fetchall()
+    rows = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"
+    ).fetchall()
     return {row["status"]: row["n"] for row in rows}

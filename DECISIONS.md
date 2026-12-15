@@ -60,3 +60,4 @@
 - [2026-12-12] List names are read by the worker from the add-to-list dialog on a fixed game page, cached in SQLite once a day or on request, and suggested in the list fields — the API never opens a browser, keeping one Playwright worker, and only names are stored, not list contents.
 - [2026-12-13] Early Access is informational, not a hold reason — it only held games the user had already seen marked in the preview; low Steam reviews still hold. DLC is off by default (`import_dlc`), since most Steam DLC is not wanted on Backloggd.
 [2026-12-15] A bare title shared by several IGDB games goes to review instead of taking the first — Silent wrong picks (Doom) are worse than one click.
+[2026-12-15] Platform ranking: PC beats every console, home beats handheld, newer generation beats older, then the user's picks and Sony > Nintendo > Sega > Microsoft — The user's own answers; see `backend/platforms.py`.

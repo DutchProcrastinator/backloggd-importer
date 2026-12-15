@@ -4,6 +4,7 @@
 Testing on the real Backloggd account.
 
 ## Immediate Next Steps
+0. [ ] Set the best platform on Backloggd: find the platform selector in the log modal (read-only dump), then `BackloggdBrowser.set_platform` and the worker call.
 1. [x] Write a standalone Playwright script (`scripts/spike_backloggd.py`) with `login`, `dump`, `set-status` subcommands.
 2. [x] Run `login` headful once to create `storage_state.json` (gitignored).
 3. [x] Find selectors via `dump`: status button `button.button-link.btn-play`; Played opens the `#quick-play-type-modal` options (`div.play-type-option[title]`); active marked by `play_type`.
@@ -15,6 +16,7 @@ Testing on the real Backloggd account.
 - Backend default port moved from 8000 (held by an unrelated process here) to 8787.
 
 ## Recently Completed
+- [2026-12-15] Platform ranking (`backend/platforms.py`) and IGDB platforms on matches; picking the platform on Backloggd is not wired yet (109 pytest total).
 - [2026-12-15] `Title (year)` lines pick the right IGDB game (±1 year); same-name titles without a year ask you to choose (102 pytest total).
 - [2026-12-12] Service status dots, Early Access warnings, `Mostly Negative` as the default threshold, Backloggd rating check now opt-in (90 pytest total).
 - [2026-12-12] Low-rating warnings with thresholds in a Settings tab, "already there" notes and an import summary (89 pytest total).

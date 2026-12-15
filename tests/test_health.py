@@ -30,8 +30,12 @@ def calls(client: TestClient) -> Iterator[list[str]]:
     app_module._health.clear()
 
 
-def test_health_reports_each_service_and_caches(client: TestClient, calls: list[str]) -> None:
-    states = {s: client.get(f"/api/health/{s}").json()["online"] for s in app_module.SERVICES}
+def test_health_reports_each_service_and_caches(
+    client: TestClient, calls: list[str]
+) -> None:
+    states = {
+        s: client.get(f"/api/health/{s}").json()["online"] for s in app_module.SERVICES
+    }
     assert states == {"steam": False, "igdb": True, "backloggd": False}
     client.get("/api/health/igdb")
     assert len(calls) == 3

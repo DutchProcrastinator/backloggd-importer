@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 
+from backend.platforms import best_platform
+
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 GAMES_URL = "https://api.igdb.com/v4/games"
 BACKLOGGD_GAME_URL = "https://www.backloggd.com/games/{slug}/"
@@ -35,6 +37,12 @@ class GameMatch:
     name: str
     slug: str
     year: int | None = None
+    platforms: tuple[str, ...] = ()
+
+    @property
+    def best_platform(self) -> str | None:
+        """The platform to log this game on, by the user's ranking."""
+        return best_platform(self.platforms)
 
     @property
     def backloggd_url(self) -> str:
@@ -97,7 +105,8 @@ class Lookup:
 def _game(row: dict[str, Any]) -> GameMatch:
     released = row.get("first_release_date")
     year = None if released is None else datetime.fromtimestamp(released, UTC).year
-    return GameMatch(name=row["name"], slug=row["slug"], year=year)
+    platforms = tuple(p["name"] for p in row.get("platforms", []) if p.get("name"))
+    return GameMatch(name=row["name"], slug=row["slug"], year=year, platforms=platforms)
 
 
 def pick_match(title: str, results: list[dict[str, Any]]) -> GameMatch | None:
@@ -199,7 +208,7 @@ class IGDBClient:
         return Lookup(match) if match is not None else Lookup(None, everything)
 
     async def _search(self, title: str) -> list[dict[str, Any]]:
-        query = f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date; limit 10;'
+        query = f'search "{title.replace(chr(34), "")}"; fields name,slug,first_release_date,platforms.name; limit 10;'
         return await self._query(GAMES_URL, query)
 
     async def suggest(self, titles: list[str], limit: int = 8) -> tuple[GameMatch, ...]:

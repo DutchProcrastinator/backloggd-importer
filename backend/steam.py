@@ -16,7 +16,8 @@ import httpx
 API = "https://api.steampowered.com"
 STEAM_ID = re.compile(r"7656119\d{10}")
 PROFILE_URL = re.compile(
-    r"(?:https?://)?steamcommunity\.com/(profiles|id)/([^/?#\s]+)/?(?:[?#]\S*)?", re.IGNORECASE
+    r"(?:https?://)?steamcommunity\.com/(profiles|id)/([^/?#\s]+)/?(?:[?#]\S*)?",
+    re.IGNORECASE,
 )
 VANITY_NAME = re.compile(r"[A-Za-z0-9_-]{2,32}")
 APP_LINK = re.compile(
@@ -25,7 +26,9 @@ APP_LINK = re.compile(
 )
 STORE_BATCH = 100
 DLC_TYPE = 4  # IStoreBrowseService's item type for downloadable content
-PACKAGE_LINK = re.compile(r"store\.steampowered\.com/(?:sub|bundle)/(\d+)", re.IGNORECASE)
+PACKAGE_LINK = re.compile(
+    r"store\.steampowered\.com/(?:sub|bundle)/(\d+)", re.IGNORECASE
+)
 
 
 class SteamError(Exception):
@@ -57,7 +60,9 @@ def low_review(item: StoreItem | None, threshold: int) -> str | None:
     return item.review_label
 
 
-async def store_items(http: httpx.AsyncClient, app_ids: list[int]) -> dict[int, StoreItem]:
+async def store_items(
+    http: httpx.AsyncClient, app_ids: list[int]
+) -> dict[int, StoreItem]:
     """What the Steam store calls each app. Needs no API key.
 
     This only adds detail, so apps the store does not know, or a failed request,
@@ -120,7 +125,9 @@ class SteamClient:
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
             if code in (401, 403):
-                raise SteamError("Steam rejected the API key (check STEAM_API_KEY)") from None
+                raise SteamError(
+                    "Steam rejected the API key (check STEAM_API_KEY)"
+                ) from None
             raise SteamError(f"Steam returned an error ({code})") from None
         except (httpx.HTTPError, ValueError, KeyError):
             raise SteamError("Steam could not be reached") from None
@@ -145,22 +152,36 @@ class SteamClient:
         """The library, most played first."""
         body = await self._get(
             "IPlayerService/GetOwnedGames/v1/",
-            {"steamid": steam_id, "include_appinfo": "1", "include_played_free_games": "1"},
+            {
+                "steamid": steam_id,
+                "include_appinfo": "1",
+                "include_played_free_games": "1",
+            },
         )
         if "games" not in body and body.get("game_count") != 0:
-            raise SteamError("library is hidden: set Steam's 'Game details' privacy to Public")
+            raise SteamError(
+                "library is hidden: set Steam's 'Game details' privacy to Public"
+            )
         games = [
             SteamGame(int(g["appid"]), g.get("name"), int(g.get("playtime_forever", 0)))
             for g in body.get("games", [])
         ]
-        return sorted(games, key=lambda g: (-(g.playtime_minutes or 0), (g.name or "").lower()))
+        return sorted(
+            games, key=lambda g: (-(g.playtime_minutes or 0), (g.name or "").lower())
+        )
 
     async def wishlist(self, steam_id: str) -> list[SteamGame]:
         """Wishlisted apps in the user's priority order. Steam sends no names here."""
-        body = await self._get("IWishlistService/GetWishlist/v1/", {"steamid": steam_id})
+        body = await self._get(
+            "IWishlistService/GetWishlist/v1/", {"steamid": steam_id}
+        )
         items = body.get("items", [])
         if not items:
-            raise SteamError("wishlist is empty or hidden by the profile's privacy settings")
+            raise SteamError(
+                "wishlist is empty or hidden by the profile's privacy settings"
+            )
         # Priority 0 means "not ranked", so those go last.
-        items = sorted(items, key=lambda i: (not i.get("priority"), i.get("priority", 0)))
+        items = sorted(
+            items, key=lambda i: (not i.get("priority"), i.get("priority", 0))
+        )
         return [SteamGame(int(i["appid"])) for i in items]

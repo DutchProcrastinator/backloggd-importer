@@ -22,7 +22,7 @@ URL = "https://www.backloggd.com/games/hades--1/"
 def _page(active: str) -> str:
     buttons = "".join(
         f'<div class="{name}-btn-container {"btn-play-fill" if name == active else ""}">'
-        f'<button class="btn-play" onclick="fetch(\'/log/\', {{method: \'POST\', body: \'{name}\'}})">'
+        f"<button class=\"btn-play\" onclick=\"fetch('/log/', {{method: 'POST', body: '{name}'}})\">"
         f'<p class="log-status-btn-label">{name}</p></button></div>'
         for name in ("played", "playing", "backlog", "wishlist")
     )
@@ -76,7 +76,9 @@ def test_active_status_is_not_clicked_again(tmp_path: Path) -> None:
 
 
 def test_nothing_is_clicked_when_a_blocking_status_is_set(tmp_path: Path) -> None:
-    changed, posts = _run(tmp_path, "Backlog", active="played", unless=("Played", "Playing"))
+    changed, posts = _run(
+        tmp_path, "Backlog", active="played", unless=("Played", "Playing")
+    )
     assert changed == "Played"
     assert posts == []
 
@@ -113,7 +115,10 @@ def _list_page(titles: tuple[str, ...], checked: bool) -> str:
 
 
 def _add(
-    tmp_path: Path, name: str, titles: tuple[str, ...] = ("Other", "Test"), checked: bool = False
+    tmp_path: Path,
+    name: str,
+    titles: tuple[str, ...] = ("Other", "Test"),
+    checked: bool = False,
 ) -> tuple[bool, list[str]]:
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"cookies": [], "origins": []}))
@@ -124,7 +129,9 @@ def _add(
             posts.append(route.request.post_data or "")
             await route.fulfill(body="")
         else:
-            await route.fulfill(content_type="text/html", body=_list_page(titles, checked))
+            await route.fulfill(
+                content_type="text/html", body=_list_page(titles, checked)
+            )
 
     async def main() -> bool:
         async with BackloggdBrowser(state_file=state) as browser:
@@ -144,7 +151,9 @@ def test_game_already_on_list_is_not_unticked(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("titles", [("Other",), ("Test", "test")])
-def test_missing_or_ambiguous_list_raises(tmp_path: Path, titles: tuple[str, ...]) -> None:
+def test_missing_or_ambiguous_list_raises(
+    tmp_path: Path, titles: tuple[str, ...]
+) -> None:
     with pytest.raises(BackloggdSessionError, match="list"):
         _add(tmp_path, "Test", titles=titles)
 
@@ -152,7 +161,9 @@ def test_missing_or_ambiguous_list_raises(tmp_path: Path, titles: tuple[str, ...
 def test_inspect_reads_the_rating_and_statuses_without_clicking(tmp_path: Path) -> None:
     state = tmp_path / "state.json"
     state.write_text(json.dumps({"cookies": [], "origins": []}))
-    body = _page("backlog").replace("<body>", '<body><script>{"ratingValue": "1.73"}</script>')
+    body = _page("backlog").replace(
+        "<body>", '<body><script>{"ratingValue": "1.73"}</script>'
+    )
 
     async def serve(route: Route) -> None:
         assert route.request.method == "GET"

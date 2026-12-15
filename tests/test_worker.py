@@ -39,10 +39,15 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
     conn = _conn_with(db_path, "Hades")
     seen: list[str] = []
 
-    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def sync(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         seen.append(slug)
 
-    assert asyncio.run(worker.process_next(conn, resolve, sync)) is worker.Outcome.PROCESSED
+    assert (
+        asyncio.run(worker.process_next(conn, resolve, sync))
+        is worker.Outcome.PROCESSED
+    )
     assert seen == ["hades"]
     assert queue.count_by_status(conn) == {"done": 1}
     conn.close()
@@ -51,7 +56,9 @@ def test_process_next_marks_done_on_success(db_path: Path) -> None:
 def test_process_next_marks_failed_and_continues(db_path: Path) -> None:
     conn = _conn_with(db_path, "Broken", "Celeste")
 
-    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def sync(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         if slug == "broken":
             raise RuntimeError("boom")
 
@@ -68,7 +75,9 @@ def test_run_worker_drains_queue_then_stops(db_path: Path) -> None:
     conn = _conn_with(db_path, "A", "B")
     seen: list[str] = []
 
-    async def sync(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def sync(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         seen.append(slug)
 
     async def main() -> None:
@@ -97,7 +106,9 @@ def test_requeue_running_recovers_crashed_jobs(db_path: Path) -> None:
     conn.close()
 
 
-def test_offline_job_waits_as_ready_and_later_jobs_are_still_matched(db_path: Path) -> None:
+def test_offline_job_waits_as_ready_and_later_jobs_are_still_matched(
+    db_path: Path,
+) -> None:
     conn = _conn_with(db_path, "Hades", "Celeste")
     matched: list[str] = []
 
@@ -105,10 +116,14 @@ def test_offline_job_waits_as_ready_and_later_jobs_are_still_matched(db_path: Pa
         matched.append(title)
         return await resolve(title)
 
-    async def down(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def down(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         raise BackloggdOfflineError("503")
 
-    async def up(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def up(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         pass
 
     async def main() -> None:
@@ -119,7 +134,10 @@ def test_offline_job_waits_as_ready_and_later_jobs_are_still_matched(db_path: Pa
         # A ready job is left alone while offline.
         idle = await worker.process_next(conn, counting_resolve, down, online=False)
         assert idle is worker.Outcome.IDLE
-        while await worker.process_next(conn, counting_resolve, up) is not worker.Outcome.IDLE:
+        while (
+            await worker.process_next(conn, counting_resolve, up)
+            is not worker.Outcome.IDLE
+        ):
             pass
 
     asyncio.run(main())
@@ -132,7 +150,9 @@ def test_run_worker_pauses_syncing_after_an_outage_then_retries(db_path: Path) -
     conn = _conn_with(db_path, "Hades")
     attempts: list[str] = []
 
-    async def flaky(slug: str, play_status: str, list_name: str | None, only_new: bool) -> None:
+    async def flaky(
+        slug: str, play_status: str, list_name: str | None, only_new: bool
+    ) -> None:
         attempts.append(slug)
         if len(attempts) == 1:
             raise BackloggdOfflineError("down")
@@ -141,8 +161,13 @@ def test_run_worker_pauses_syncing_after_an_outage_then_retries(db_path: Path) -
         stop = asyncio.Event()
         task = asyncio.create_task(
             worker.run_worker(
-                conn, resolve, flaky,
-                delay_seconds=0, idle_seconds=0.01, offline_seconds=0.05, stop=stop,
+                conn,
+                resolve,
+                flaky,
+                delay_seconds=0,
+                idle_seconds=0.01,
+                offline_seconds=0.05,
+                stop=stop,
             )
         )
         async with asyncio.timeout(5):

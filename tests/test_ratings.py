@@ -14,13 +14,17 @@ from backend.steam import StoreItem
 
 
 class FakeBrowser:
-    def __init__(self, rating: float | None = None, active: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self, rating: float | None = None, active: tuple[str, ...] = ()
+    ) -> None:
         self.rating, self.active = rating, active
 
     async def inspect(self, url: str) -> tuple[float | None, tuple[str, ...]]:
         return self.rating, self.active
 
-    async def set_status(self, url: str, status: str, unless: tuple[str, ...] = ()) -> bool:
+    async def set_status(
+        self, url: str, status: str, unless: tuple[str, ...] = ()
+    ) -> bool:
         return status not in self.active
 
     async def add_to_list(self, url: str, list_name: str) -> bool:
@@ -44,7 +48,10 @@ def _drain(db_path: Path, browser: FakeBrowser) -> None:
         conn = queue.connect(db_path)
         steps = worker.make_import_handlers(FakeIGDB(), browser)  # type: ignore[arg-type]
         check = worker.make_rating_check(conn, FakeIGDB(), browser, _store)  # type: ignore[arg-type]
-        while await worker.process_next(conn, *steps, check=check) is not worker.Outcome.IDLE:
+        while (
+            await worker.process_next(conn, *steps, check=check)
+            is not worker.Outcome.IDLE
+        ):
             pass
         conn.close()
 
@@ -90,7 +97,11 @@ def test_low_rated_games_are_held_until_approved(
 
 def test_early_access_alone_is_not_held(client: TestClient, db_path: Path) -> None:
     async def early(app_ids: list[int]) -> dict[int, StoreItem]:
-        return {7: StoreItem("Game", early_access=True, review_score=5, review_label="Mixed")}
+        return {
+            7: StoreItem(
+                "Game", early_access=True, review_score=5, review_label="Mixed"
+            )
+        }
 
     conn = queue.connect(db_path)
     run = worker.make_rating_check(conn, FakeIGDB(), FakeBrowser(), early)  # type: ignore[arg-type]
@@ -100,12 +111,24 @@ def test_early_access_alone_is_not_held(client: TestClient, db_path: Path) -> No
 
 
 def test_dlc_is_left_out_of_steam_imports_unless_enabled(client: TestClient) -> None:
-    body = {"games": [{"appid": 9, "name": "Some DLC", "dlc": True}], "status": "Backlog",
-            "batch": "dlc"}
-    assert client.post("/api/steam/import", json=body).json() == {"added": 0, "skipped": 0}
-    assert client.put("/api/settings", json={**DEFAULTS, "import_dlc": 1}).status_code == 200
+    body = {
+        "games": [{"appid": 9, "name": "Some DLC", "dlc": True}],
+        "status": "Backlog",
+        "batch": "dlc",
+    }
+    assert client.post("/api/steam/import", json=body).json() == {
+        "added": 0,
+        "skipped": 0,
+    }
+    assert (
+        client.put("/api/settings", json={**DEFAULTS, "import_dlc": 1}).status_code
+        == 200
+    )
     body["batch"] = "dlc2"
-    assert client.post("/api/steam/import", json=body).json() == {"added": 1, "skipped": 0}
+    assert client.post("/api/steam/import", json=body).json() == {
+        "added": 1,
+        "skipped": 0,
+    }
 
 
 DEFAULTS = {"max_steam_score": 4, "min_backloggd_rating": 0, "import_dlc": 0}
@@ -118,10 +141,17 @@ def test_game_already_there_counts_as_done_but_not_as_new(
         client.post("/api/jobs", json={"title": title, "status": status, "batch": "b"})
     _drain(db_path, FakeBrowser(active=("Backlog",)))
     jobs = {j["title"]: j for j in client.get("/api/jobs").json()}
-    assert (jobs["Old"]["status"], jobs["Old"]["error"]) == ("done", "already in your Backlog")
+    assert (jobs["Old"]["status"], jobs["Old"]["error"]) == (
+        "done",
+        "already in your Backlog",
+    )
     assert jobs["New"]["status"] == "needs_input"  # low rated, so not added yet
     assert client.get("/api/summary").json() == {
-        "total": 2, "added": 0, "already": 1, "waiting": 0, "attention": 1,
+        "total": 2,
+        "added": 0,
+        "already": 1,
+        "waiting": 0,
+        "attention": 1,
     }
 
 
@@ -129,4 +159,9 @@ def test_settings_default_and_can_be_changed(client: TestClient) -> None:
     assert client.get("/api/settings").json() == DEFAULTS
     changed = {"max_steam_score": 3, "min_backloggd_rating": 3.5, "import_dlc": 1}
     assert client.put("/api/settings", json=changed).json() == changed
-    assert client.put("/api/settings", json={**changed, "min_backloggd_rating": 9}).status_code == 422
+    assert (
+        client.put(
+            "/api/settings", json={**changed, "min_backloggd_rating": 9}
+        ).status_code
+        == 422
+    )
