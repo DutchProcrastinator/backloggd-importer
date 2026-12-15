@@ -23,7 +23,7 @@ import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
 
 const POLL_MS = 3000;
-// Tabs come in groups: the general game-list importer, the Steam importers, then the rest.
+// Tabs come in groups: the general game-list importer and the Steam importers.
 const TAB_GROUPS = [
   { name: "General", tabs: [["titles", "Game list"]] },
   {
@@ -33,15 +33,9 @@ const TAB_GROUPS = [
       ["page", "Web page with Steam links"],
     ],
   },
-  {
-    name: "",
-    tabs: [
-      ["attention", "Needs attention"],
-      ["settings", "Settings"],
-    ],
-  },
 ] as const;
-type Tab = (typeof TAB_GROUPS)[number]["tabs"][number][0];
+// Settings sits behind the cog in the header; Needs attention is a permanent side column.
+type Tab = (typeof TAB_GROUPS)[number]["tabs"][number][0] | "settings";
 const STATE_COLOR: Record<Job["status"], string> = {
   pending: "text-slate-500",
   running: "text-blue-600 dark:text-blue-400",
@@ -60,6 +54,7 @@ function stateLabel(job: Job): string {
 
 export function App() {
   const [tab, setTab] = useState<Tab>("titles");
+  const [before, setBefore] = useState<Tab>("titles"); // the tab to return to from Settings
   const [text, setText] = useState("");
   const [playStatus, setPlayStatus] = useState<PlayStatus | "">("Played");
   const [listName, setListName] = useState("");
@@ -158,13 +153,34 @@ export function App() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-4">
+    <main className="mx-auto max-w-6xl space-y-6 p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Backloggd Importer</h1>
-        <ServiceStatus />
+        <div className="flex items-center gap-3">
+          <ServiceStatus />
+          <button
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            aria-pressed={tab === "settings"}
+            className={`rounded px-2 py-1 text-xl ${tab === "settings" ? "bg-slate-200 dark:bg-slate-700" : ""}`}
+            onClick={() => {
+              if (tab === "settings") setTab(before);
+              else {
+                setBefore(tab);
+                setTab("settings");
+              }
+            }}
+          >
+            ⚙
+          </button>
+        </div>
       </header>
 
-      <nav className="flex flex-wrap gap-x-6 border-b border-slate-200 dark:border-slate-700">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-6">
+
+      <nav hidden={tab === "settings"} className="flex flex-wrap gap-x-6 border-b border-slate-200 dark:border-slate-700">
         {TAB_GROUPS.map((group) => (
           <div key={group.name || "other"} className="flex flex-col">
             <span className="px-3 text-xs uppercase tracking-wide text-slate-400">
@@ -182,7 +198,6 @@ export function App() {
                   onClick={() => setTab(id)}
                 >
                   {label}
-                  {id === "attention" && stuck.length > 0 && ` (${stuck.length})`}
                 </button>
               ))}
             </div>
@@ -264,15 +279,11 @@ export function App() {
         </p>
       ))}
 
-      <div hidden={tab !== "attention"}>
-        <Attention jobs={stuck} banned={banned} act={(request, failure) => void act(request, failure)} />
-      </div>
-
       <div hidden={tab !== "settings"}>
         <SettingsTab />
       </div>
 
-      <div hidden={tab === "attention" || tab === "settings"} className="space-y-2">
+      <div hidden={tab === "settings"} className="space-y-2">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lg font-semibold">Queue</h2>
           <div className="flex gap-3">
@@ -328,6 +339,15 @@ export function App() {
             ))}
           </ul>
         )}
+      </div>
+      </div>
+
+      <aside className="space-y-2 lg:border-l lg:border-slate-200 lg:pl-6 dark:lg:border-slate-700">
+        <h2 className="text-lg font-semibold">
+          Needs attention{stuck.length > 0 && ` (${stuck.length})`}
+        </h2>
+        <Attention jobs={stuck} banned={banned} act={(request, failure) => void act(request, failure)} />
+      </aside>
       </div>
     </main>
   );
