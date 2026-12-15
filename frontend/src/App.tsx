@@ -23,14 +23,25 @@ import { SteamImport } from "./SteamImport";
 import { FIELD } from "./styles";
 
 const POLL_MS = 3000;
-const TABS = [
-  ["titles", "Titles and URLs"],
-  ["steam", "Steam import"],
-  ["page", "Web page"],
-  ["attention", "Needs attention"],
-  ["settings", "Settings"],
+// Tabs come in groups: the general game-list importer, the Steam importers, then the rest.
+const TAB_GROUPS = [
+  { name: "General", tabs: [["titles", "Game list"]] },
+  {
+    name: "Steam",
+    tabs: [
+      ["steam", "Library and wishlist"],
+      ["page", "Web page with Steam links"],
+    ],
+  },
+  {
+    name: "",
+    tabs: [
+      ["attention", "Needs attention"],
+      ["settings", "Settings"],
+    ],
+  },
 ] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = (typeof TAB_GROUPS)[number]["tabs"][number][0];
 const STATE_COLOR: Record<Job["status"], string> = {
   pending: "text-slate-500",
   running: "text-blue-600 dark:text-blue-400",
@@ -153,20 +164,29 @@ export function App() {
         <ServiceStatus />
       </header>
 
-      <nav className="flex gap-2 border-b border-slate-200 dark:border-slate-700">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            className={`-mb-px border-b-2 px-3 py-2 ${
-              tab === id ? "border-blue-600 font-semibold" : "border-transparent text-slate-500"
-            }`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-            {id === "attention" && stuck.length > 0 && ` (${stuck.length})`}
-          </button>
+      <nav className="flex flex-wrap gap-x-6 border-b border-slate-200 dark:border-slate-700">
+        {TAB_GROUPS.map((group) => (
+          <div key={group.name || "other"} className="flex flex-col">
+            <span className="px-3 text-xs uppercase tracking-wide text-slate-400">
+              {group.name || "\u00a0"}
+            </span>
+            <div className="flex gap-2">
+              {group.tabs.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={tab === id}
+                  className={`-mb-px border-b-2 px-3 py-2 ${
+                    tab === id ? "border-blue-600 font-semibold" : "border-transparent text-slate-500"
+                  }`}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  {id === "attention" && stuck.length > 0 && ` (${stuck.length})`}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
 
@@ -179,7 +199,7 @@ export function App() {
       {/* Both tabs stay mounted, so switching keeps what was typed or fetched. */}
       <form onSubmit={submit} hidden={tab !== "titles"} className="space-y-2">
         <label htmlFor="titles" className="block">
-          One game title or Steam URL per line
+          One game per line: a title, optionally with its year (Doom (1993)), or a Steam URL
         </label>
         <textarea
           id="titles"
